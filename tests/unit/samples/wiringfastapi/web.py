@@ -45,5 +45,9 @@ def read_current_user(credentials: HTTPBasicCredentials = Depends(security)):
     return {"username": credentials.username, "password": credentials.password}
 
 
+from wiringfastapi.future_annotations import router as future_annotations_router
+
+app.include_router(future_annotations_router)
+
 container = Container()
-container.wire(modules=[sys.modules[__name__]])
+container.wire(modules=[sys.modules[__name__], "wiringfastapi.future_annotations"])

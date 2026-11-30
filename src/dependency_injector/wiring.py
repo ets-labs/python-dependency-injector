@@ -15,6 +15,7 @@ from inspect import (
     isfunction,
     ismethod,
     signature as inspect_signature,
+    unwrap,
 )
 from pkgutil import walk_packages
 from types import ModuleType
@@ -57,10 +58,10 @@ else:
     GenericAlias = None
 
 if sys.version_info >= (3, 9):
-    from typing import Annotated, get_args, get_origin
+    from typing import Annotated, get_args, get_origin, get_type_hints
 else:
     try:
-        from typing_extensions import Annotated, get_args, get_origin
+        from typing_extensions import Annotated, get_args, get_origin, get_type_hints
     except ImportError:
         Annotated = object()
 
@@ -711,7 +712,7 @@ def _unpatch_attribute(patched: PatchedAttribute) -> None:
 
 def _extract_marker(parameter: Parameter) -> Optional["_Marker"]:
     if get_origin(parameter.annotation) is Annotated:
-        candidates = get_args(parameter.annotation)[1:]
+        candidates = get_args(parameter.annotation)[1:] + (parameter.default,)
     else:
         candidates = (parameter.default,)
 
@@ -749,7 +750,33 @@ def _fetch_reference_injections(  # noqa: C901
 
     injections = {}
     closing = {}
+    annotations = {
+        name: parameter.annotation
+        for name, parameter in signature.parameters.items()
+        if isinstance(parameter.annotation, str)
+    }
+    if annotations:
+        # Resolve only parameter annotations: the return type is not used by wiring.
+        def annotated_parameters():
+            pass
+
+        globalns = getattr(unwrap(fn), "__globals__", {})
+        resolved = {}
+        for name, annotation in annotations.items():
+            annotated_parameters.__annotations__ = {name: annotation}
+            try:
+                resolved.update(
+                    get_type_hints(
+                        annotated_parameters, globalns=globalns, include_extras=True
+                    )
+                )
+            except Exception:
+                # Forward references can still be undefined when @inject runs.
+                continue
+        annotations = resolved
     for parameter_name, parameter in signature.parameters.items():
+        if parameter_name in annotations:
+            parameter = parameter.replace(annotation=annotations[parameter_name])
         marker = _extract_marker(parameter)
 
         if marker is None:
