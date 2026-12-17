@@ -36,7 +36,7 @@ def test_set_provides_returns_():
         ("dependency_injector.providers.Factory", providers.Factory),
         ("decimal.Decimal", decimal.Decimal),
         ("list", list),
-        (".test_resource_py35.test_is_provider", test_is_provider),
+        (".test_resource.test_is_provider", test_is_provider),
         ("test_is_provider", test_is_provider),
     ],
 )
