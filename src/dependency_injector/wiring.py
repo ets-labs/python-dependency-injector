@@ -3,10 +3,11 @@
 import importlib.machinery
 import sys
 from contextlib import suppress
-from functools import wraps
+from functools import cache, wraps
 from importlib import import_module, invalidate_caches as invalidate_import_caches
 from inspect import (
     Parameter,
+    get_annotations,
     getmembers,
     isasyncgenfunction,
     isbuiltin,
@@ -17,63 +18,29 @@ from inspect import (
     signature as inspect_signature,
 )
 from pkgutil import walk_packages
-from types import ModuleType
+from types import GenericAlias, ModuleType
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     AsyncIterator,
     Callable,
-    Dict,
     Iterable,
     Iterator,
-    List,
     Optional,
     Protocol,
-    Set,
-    Tuple,
-    Type,
+    Self,
     TypeVar,
     Union,
+    assert_never,
     cast,
+    get_args,
+    get_origin,
 )
 from warnings import warn
 
-try:
-    from typing import Self, assert_never
-except ImportError:
-    from typing_extensions import Self, assert_never
-
-try:
-    from functools import cache
-except ImportError:
-    from functools import lru_cache
-
-    cache = lru_cache(maxsize=None)
-
-# Hotfix, see: https://github.com/ets-labs/python-dependency-injector/issues/362
-if sys.version_info >= (3, 9):
-    from types import GenericAlias
-else:
-    GenericAlias = None
-
-if sys.version_info >= (3, 9):
-    from typing import Annotated, get_args, get_origin
-else:
-    try:
-        from typing_extensions import Annotated, get_args, get_origin
-    except ImportError:
-        Annotated = object()
-
-        # For preventing NameError. Never executes
-        def get_args(hint):
-            return ()
-
-        def get_origin(tp):
-            return None
-
-
-MARKER_EXTRACTORS: List[Callable[[Any], Any]] = []
-INSPECT_EXCLUSION_FILTERS: List[Callable[[Any], bool]] = [isbuiltin]
+MARKER_EXTRACTORS: list[Callable[[Any], Any]] = []
+INSPECT_EXCLUSION_FILTERS: list[Callable[[Any], bool]] = [isbuiltin]
 
 with suppress(ImportError):
     from fastapi.params import Depends as FastAPIDepends
@@ -180,8 +147,8 @@ class UnresolvedMarkerWarning(DIWiringWarning):
 class PatchedRegistry:
 
     def __init__(self) -> None:
-        self._callables: Dict[Callable[..., Any], "PatchedCallable"] = {}
-        self._attributes: Set[PatchedAttribute] = set()
+        self._callables: dict[Callable[..., Any], "PatchedCallable"] = {}
+        self._attributes: set[PatchedAttribute] = set()
 
     def register_callable(self, patched: "PatchedCallable") -> None:
         self._callables[patched.patched] = patched
@@ -233,21 +200,21 @@ class PatchedCallable:
         self,
         patched: Optional[Callable[..., Any]] = None,
         original: Optional[Callable[..., Any]] = None,
-        reference_injections: Optional[Dict[Any, Any]] = None,
-        reference_closing: Optional[Dict[Any, Any]] = None,
+        reference_injections: Optional[dict[Any, Any]] = None,
+        reference_closing: Optional[dict[Any, Any]] = None,
     ) -> None:
         self.patched = patched
         self.original = original
 
         if reference_injections is None:
             reference_injections = {}
-        self.reference_injections: Dict[Any, Any] = reference_injections.copy()
-        self.injections: Dict[Any, Any] = {}
+        self.reference_injections: dict[Any, Any] = reference_injections.copy()
+        self.injections: dict[Any, Any] = {}
 
         if reference_closing is None:
             reference_closing = {}
-        self.reference_closing: Dict[Any, Any] = reference_closing.copy()
-        self.closing: Dict[Any, Any] = {}
+        self.reference_closing: dict[Any, Any] = reference_closing.copy()
+        self.closing: dict[Any, Any] = {}
 
     def is_in_module(self, module: ModuleType) -> bool:
         if self.patched is None:
@@ -434,7 +401,7 @@ class ProvidersMap:
         cls,
         current_container: Container,
         original_container: Container,
-    ) -> Dict[providers.Provider, providers.Provider]:
+    ) -> dict[providers.Provider, providers.Provider]:
         current_providers = current_container.providers
         current_providers["__self__"] = current_container.__self__
 
@@ -610,7 +577,7 @@ def _patch_fn(
 
 
 def _patch_method(
-    cls: Type,
+    cls: type,
     name: str,
     method: Callable[..., Any],
     providers_map: ProvidersMap,
@@ -728,13 +695,11 @@ def _extract_marker(parameter: Parameter) -> Optional["_Marker"]:
 @cache
 def _fetch_reference_injections(  # noqa: C901
     fn: Callable[..., Any],
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     # Hotfix, see:
     # - https://github.com/ets-labs/python-dependency-injector/issues/362
     # - https://github.com/ets-labs/python-dependency-injector/issues/398
-    if GenericAlias and any(
-        (fn is GenericAlias, getattr(fn, "__func__", None) is GenericAlias)
-    ):
+    if any((fn is GenericAlias, getattr(fn, "__func__", None) is GenericAlias)):
         fn = fn.__init__
 
     try:
@@ -830,8 +795,8 @@ def _is_marker(member) -> bool:
 
 def _get_patched(
     fn: F,
-    reference_injections: Dict[Any, Any],
-    reference_closing: Dict[Any, Any],
+    reference_injections: dict[Any, Any],
+    reference_closing: dict[Any, Any],
 ) -> F:
     patched_object = PatchedCallable(
         original=fn,
@@ -864,7 +829,7 @@ def _is_declarative_container(instance: Any) -> bool:
     )
 
 
-def _safe_is_subclass(instance: Any, cls: Type) -> bool:
+def _safe_is_subclass(instance: Any, cls: type) -> bool:
     try:
         return issubclass(instance, cls)
     except TypeError:
@@ -882,7 +847,7 @@ class Modifier:
 
 class TypeModifier(Modifier):
 
-    def __init__(self, type_: Type) -> None:
+    def __init__(self, type_: type) -> None:
         self.type_ = type_
 
     def modify(
@@ -906,7 +871,7 @@ def as_float() -> TypeModifier:
     return TypeModifier(float)
 
 
-def as_(type_: Type) -> TypeModifier:
+def as_(type_: type) -> TypeModifier:
     """Return custom type modifier."""
     return TypeModifier(type_)
 
@@ -924,7 +889,7 @@ class RequiredModifier(Modifier):
         self.type_modifier = TypeModifier(float)
         return self
 
-    def as_(self, type_: Type) -> Self:
+    def as_(self, type_: type) -> Self:
         self.type_modifier = TypeModifier(type_)
         return self
 
@@ -1036,8 +1001,8 @@ def provided() -> ProvidedInstance:
 MarkerItem = Union[
     str,
     providers.Provider[Any],
-    Tuple[str, TypeModifier],
-    Type[Container],
+    tuple[str, TypeModifier],
+    type[Container],
     "_Marker",
 ]
 
@@ -1230,14 +1195,7 @@ def _get_sync_patched(fn: F, patched: PatchedCallable) -> F:
     return cast(F, _patched)
 
 
-try:
-    from inspect import get_annotations
-except ImportError:
-    def get_annotations(obj: Any) -> Dict[str, Any]:
-        return getattr(obj, "__annotations__", {})
-
-
-def _get_members_and_annotated(obj: Any) -> Iterable[Tuple[str, Any]]:
+def _get_members_and_annotated(obj: Any) -> Iterable[tuple[str, Any]]:
     members = getmembers(obj)
     annotations = get_annotations(obj)
     for annotation_name, annotation in annotations.items():

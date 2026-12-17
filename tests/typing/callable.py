@@ -1,5 +1,4 @@
-from typing import Any, Callable, Dict, Optional, Tuple
-from typing_extensions import assert_type
+from typing import Any, Callable, assert_type
 
 from dependency_injector import providers
 
@@ -32,8 +31,8 @@ with provider3.override(providers.Callable(Cat)):
 provider4 = providers.Callable(Animal)
 args4 = provider4.args
 kwargs4 = provider4.kwargs
-assert_type(args4, Tuple[Any])
-assert_type(kwargs4, Dict[str, Any])
+assert_type(args4, tuple[Any])
+assert_type(kwargs4, dict[str, Any])
 
 # Test 5: to check the provided instance interface
 provider5 = providers.Callable(Animal)
@@ -73,12 +72,12 @@ async def _async9() -> None:
 # Test 10: to check the .provides
 provider10 = providers.Callable(Cat)
 provides10 = provider10.provides
-assert_type(provides10, Optional[Callable[..., Cat]])
+assert_type(provides10, Callable[..., Cat] | None)
 
 # Test 11: to check the .provides for explicit typevar
 provider11 = providers.Callable[Animal](Cat)
 provides11 = provider11.provides
-assert_type(provides11, Optional[Callable[..., Animal]])
+assert_type(provides11, Callable[..., Animal] | None)
 
 
 # Test 12: to check string imports

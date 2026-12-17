@@ -1,15 +1,15 @@
 """Resources module."""
 
 from abc import ABCMeta, abstractmethod
-from typing import Any, ClassVar, Generic, Optional, Tuple, TypeVar
+from typing import Any, ClassVar, Generic, TypeVar
 
 T = TypeVar("T")
 
 
 class Resource(Generic[T], metaclass=ABCMeta):
-    __slots__: ClassVar[Tuple[str, ...]] = ("args", "kwargs", "obj")
+    __slots__: ClassVar[tuple[str, ...]] = ("args", "kwargs", "obj")
 
-    obj: Optional[T]
+    obj: T | None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.args = args
@@ -17,11 +17,11 @@ class Resource(Generic[T], metaclass=ABCMeta):
         self.obj = None
 
     @abstractmethod
-    def init(self, *args: Any, **kwargs: Any) -> Optional[T]: ...
+    def init(self, *args: Any, **kwargs: Any) -> T | None: ...
 
-    def shutdown(self, resource: Optional[T]) -> None: ...
+    def shutdown(self, resource: T | None) -> None: ...
 
-    def __enter__(self) -> Optional[T]:
+    def __enter__(self) -> T | None:
         self.obj = obj = self.init(*self.args, **self.kwargs)
         return obj
 
@@ -31,9 +31,9 @@ class Resource(Generic[T], metaclass=ABCMeta):
 
 
 class AsyncResource(Generic[T], metaclass=ABCMeta):
-    __slots__: ClassVar[Tuple[str, ...]] = ("args", "kwargs", "obj")
+    __slots__: ClassVar[tuple[str, ...]] = ("args", "kwargs", "obj")
 
-    obj: Optional[T]
+    obj: T | None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.args = args
@@ -41,11 +41,11 @@ class AsyncResource(Generic[T], metaclass=ABCMeta):
         self.obj = None
 
     @abstractmethod
-    async def init(self, *args: Any, **kwargs: Any) -> Optional[T]: ...
+    async def init(self, *args: Any, **kwargs: Any) -> T | None: ...
 
-    async def shutdown(self, resource: Optional[T]) -> None: ...
+    async def shutdown(self, resource: T | None) -> None: ...
 
-    async def __aenter__(self) -> Optional[T]:
+    async def __aenter__(self) -> T | None:
         self.obj = obj = await self.init(*self.args, **self.kwargs)
         return obj
 

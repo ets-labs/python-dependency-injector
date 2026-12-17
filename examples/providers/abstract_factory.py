@@ -3,7 +3,6 @@
 import abc
 import dataclasses
 import random
-from typing import List
 
 from dependency_injector import containers, providers
 
@@ -21,7 +20,7 @@ class RedisCacheClient(AbstractCacheClient):
 
 @dataclasses.dataclass
 class MemcachedCacheClient(AbstractCacheClient):
-    hosts: List[str]
+    hosts: list[str]
     port: int
     prefix: str
 

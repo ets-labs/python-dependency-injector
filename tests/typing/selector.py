@@ -1,5 +1,4 @@
-from typing import Any, Callable, Optional, Dict
-from typing_extensions import assert_type
+from typing import Any, Callable, assert_type
 
 from dependency_injector import providers
 
@@ -62,7 +61,7 @@ provider5 = providers.Selector(
 )
 selector5 = provider5.selector
 provider5_after_set_selector = provider5.set_selector(lambda: "a")
-assert_type(selector5, Optional[Callable[..., Any]])
+assert_type(selector5, Callable[..., Any] | None)
 assert_type(provider5_after_set_selector, providers.Selector[Any])
 
 # Test 6: to check providers getter and setter
@@ -73,7 +72,7 @@ provider6 = providers.Selector(
 )
 providers6 = provider6.providers
 provider6_after_set_providers = provider6.set_providers(c=providers.Factory(object))
-assert_type(providers6, Dict[str, providers.Provider[Any]])
+assert_type(providers6, dict[str, providers.Provider[Any]])
 assert_type(provider6_after_set_providers, providers.Selector[Any])
 
 # Test 7: to check explicit typing: return type, getattr, getter/setter of providers and selectors
@@ -87,12 +86,12 @@ assert_type(attr7, providers.Provider[bool])
 
 selector7 = provider7.selector
 provider7_after_set_selector = provider7.set_selector(lambda: "a")
-assert_type(selector7, Optional[Callable[..., Any]])
+assert_type(selector7, Callable[..., Any] | None)
 assert_type(provider7_after_set_selector, providers.Selector[bool])
 
 providers7 = provider7.providers
 provider7_after_set_providers = provider7.set_providers(
     c=providers.Factory(str)
 )  # We don't require Provider of subclass of bool yet since Provider is invariant
-assert_type(providers7, Dict[str, providers.Provider[bool]])
+assert_type(providers7, dict[str, providers.Provider[bool]])
 assert_type(provider7_after_set_providers, providers.Selector[bool])

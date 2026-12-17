@@ -1,6 +1,5 @@
 from pathlib import Path
-from typing import Any, Dict, Type
-from typing_extensions import assert_type
+from typing import Any, assert_type
 
 from pydantic_settings import BaseSettings as PydanticSettings
 
@@ -9,7 +8,7 @@ from dependency_injector import providers
 # Test 1: to check the getattr
 config1 = providers.Configuration()
 provider1 = providers.Factory(dict[str, Any], a=config1.a)
-assert_type(provider1, providers.Factory[Dict[str, Any]])
+assert_type(provider1, providers.Factory[dict[str, Any]])
 
 # Test 2: to check the from_*() method
 config2 = providers.Configuration()
@@ -84,7 +83,7 @@ config5_pydantic.set_pydantic_settings([PydanticSettings()])
 
 config5_pydantic_settings = config5_pydantic.get_pydantic_settings()
 
-assert_type(config5_pydantic_settings, list[PydanticSettings | Type[PydanticSettings]])
+assert_type(config5_pydantic_settings, list[PydanticSettings | type[PydanticSettings]])
 
 # Test 6: to check init arguments
 config6 = providers.Configuration(

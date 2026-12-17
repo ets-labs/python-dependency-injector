@@ -1,6 +1,6 @@
 """Endpoints module."""
 
-from typing import Annotated, List
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -18,7 +18,7 @@ class Gif(BaseModel):
 class Response(BaseModel):
     query: str
     limit: int
-    gifs: List[Gif]
+    gifs: list[Gif]
 
 
 router = APIRouter()

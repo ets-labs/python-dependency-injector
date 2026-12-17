@@ -1,6 +1,6 @@
 """`Factory` provider delegation example."""
 
-from typing import Callable, List
+from typing import Callable
 
 from dependency_injector import containers, providers
 
@@ -14,7 +14,7 @@ class UserRepository:
     def __init__(self, user_factory: Callable[..., User]) -> None:
         self.user_factory = user_factory
 
-    def get_all(self) -> List[User]:
+    def get_all(self) -> list[User]:
         return [
             self.user_factory(**user_data)
             for user_data in [{"uid": 1}, {"uid": 2}]

@@ -1,7 +1,6 @@
 """`List` provider example."""
 
 import dataclasses
-from typing import List
 
 from dependency_injector import containers, providers
 
@@ -13,7 +12,7 @@ class Module:
 
 @dataclasses.dataclass
 class Dispatcher:
-    modules: List[Module]
+    modules: list[Module]
 
 
 class Container(containers.DeclarativeContainer):

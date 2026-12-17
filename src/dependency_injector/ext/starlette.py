@@ -1,10 +1,4 @@
-import sys
-from typing import Any, Type
-
-if sys.version_info >= (3, 11):  # pragma: no cover
-    from typing import Self
-else:  # pragma: no cover
-    from typing_extensions import Self
+from typing import Any, Self
 
 from dependency_injector.containers import Container
 from dependency_injector.providers import Resource
@@ -35,12 +29,12 @@ class Lifespan:
     """
 
     container: Container
-    resource_type: Type[Resource[Any]]
+    resource_type: type[Resource[Any]]
 
     def __init__(
         self,
         container: Container,
-        resource_type: Type[Resource[Any]] = Resource,
+        resource_type: type[Resource[Any]] = Resource,
     ) -> None:
         self.container = container
         self.resource_type = resource_type

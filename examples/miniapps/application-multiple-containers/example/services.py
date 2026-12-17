@@ -2,7 +2,6 @@
 
 import logging
 import sqlite3
-from typing import Dict
 
 from mypy_boto3_s3 import S3Client
 
@@ -21,7 +20,7 @@ class UserService(BaseService):
         self.db = db
         super().__init__()
 
-    def get_user(self, email: str) -> Dict[str, str]:
+    def get_user(self, email: str) -> dict[str, str]:
         self.logger.debug("User %s has been found in database", email)
         return {"email": email, "password_hash": "..."}
 
@@ -33,7 +32,7 @@ class AuthService(BaseService):
         self.token_ttl = token_ttl
         super().__init__()
 
-    def authenticate(self, user: Dict[str, str], password: str) -> None:
+    def authenticate(self, user: dict[str, str], password: str) -> None:
         assert password is not None
         self.logger.debug(
             "User %s has been successfully authenticated",
@@ -48,7 +47,7 @@ class PhotoService(BaseService):
         self.s3 = s3
         super().__init__()
 
-    def upload_photo(self, user: Dict[str, str], photo_path: str) -> None:
+    def upload_photo(self, user: dict[str, str], photo_path: str) -> None:
         self.logger.debug(
             "Photo %s has been successfully uploaded by user %s",
             photo_path,
