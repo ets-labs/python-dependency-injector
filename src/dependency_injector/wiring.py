@@ -456,6 +456,7 @@ def wire(  # noqa: C901
 ) -> None:
     """Wire container providers with provided packages and modules."""
     modules = [*modules] if modules else []
+    visited = set()
 
     if packages:
         for package in packages:
@@ -487,6 +488,11 @@ def wire(  # noqa: C901
                     warn_unresolved_stacklevel=1,
                 )
             elif isclass(member):
+                if (id_ := id(member)) in visited:
+                    continue
+                else:
+                    visited.add(id_)
+
                 cls = member
                 try:
                     cls_members = _get_members_and_annotated(cls)
