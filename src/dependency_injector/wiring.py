@@ -446,6 +446,23 @@ def is_excluded_from_inspect(obj: Any) -> bool:
     return False
 
 
+WIRABLE_DUNDER_METHODS = {
+    "__attrs_post_init__",
+    "__attrs_pre_init__",
+    "__call__",
+    "__init__",
+    "__post_init__",
+}
+
+
+def _is_dunder(name: str) -> bool:
+    return name.startswith("__") and name.endswith("__")
+
+
+def _is_wirable_method(name: str) -> bool:
+    return not _is_dunder(name) or name in WIRABLE_DUNDER_METHODS
+
+
 def wire(  # noqa: C901
     container: Container,
     *,
@@ -466,7 +483,7 @@ def wire(  # noqa: C901
 
     for module in modules:
         for member_name, member in _get_members_and_annotated(module):
-            if is_excluded_from_inspect(member):
+            if _is_dunder(member_name) or is_excluded_from_inspect(member):
                 continue
 
             if _is_marker(member):
@@ -501,6 +518,9 @@ def wire(  # noqa: C901
                     continue
                 else:
                     for cls_member_name, cls_member in cls_members:
+                        if not _is_wirable_method(cls_member_name):
+                            continue
+
                         if _is_marker(cls_member):
                             _patch_attribute(
                                 cls,
