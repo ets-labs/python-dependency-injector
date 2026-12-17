@@ -18,7 +18,8 @@ from inspect import (
     signature as inspect_signature,
 )
 from pkgutil import walk_packages
-from types import GenericAlias, ModuleType
+from sys import stdlib_module_names
+from types import GenericAlias, MethodType, ModuleType
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -75,6 +76,19 @@ with suppress(ImportError):  # fast_depends <3.0.0
         return None
 
     MARKER_EXTRACTORS.append(extract_marker_from_fast_depends)
+
+@cache
+def is_stdlib_module(name: str) -> bool:
+    return name.split(".", 1)[0] in stdlib_module_names
+
+
+def is_stdlib_obj(obj: Any) -> bool:
+    if name := getattr(obj, "__module__", None):
+        return is_stdlib_module(name)
+    return False
+
+
+INSPECT_EXCLUSION_FILTERS.append(is_stdlib_obj)
 
 
 with suppress(ImportError):
