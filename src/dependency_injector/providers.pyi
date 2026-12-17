@@ -31,10 +31,7 @@ except ImportError:
 try:
     from pydantic_settings import BaseSettings as PydanticSettings
 except ImportError:
-    try:
-        from pydantic import BaseSettings as PydanticSettings
-    except ImportError:
-        PydanticSettings = Any
+    PydanticSettings = Any
 
 from . import resources
 

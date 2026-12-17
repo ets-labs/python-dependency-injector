@@ -12,7 +12,6 @@ debug = os.environ.get("DEPENDENCY_INJECTOR_DEBUG_MODE") == "1"
 limited_api = (
     os.environ.get("DEPENDENCY_INJECTOR_LIMITED_API") == "1"
     and sys.implementation.name == "cpython"
-    and sys.version_info >= (3, 10)
     and not sysconfig.get_config_var("Py_GIL_DISABLED")
 )
 defined_macros = []
@@ -37,8 +36,8 @@ if debug:
 
 if limited_api:
     options.setdefault("bdist_wheel", {})
-    options["bdist_wheel"]["py_limited_api"] = "cp310"
-    defined_macros.append(("Py_LIMITED_API", "0x030A0000"))
+    options["bdist_wheel"]["py_limited_api"] = "cp311"
+    defined_macros.append(("Py_LIMITED_API", "0x030B0000"))
 
 setup(
     options=options,

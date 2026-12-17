@@ -13,7 +13,7 @@ maintainers = [
 description = "Dependency injection framework for Python"
 readme = {file = "README.rst", content-type = "text/x-rst"}
 license = {file = "LICENSE.rst", content-type = "text/x-rst"}
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 keywords = [
     "Dependency injection",
     "DI",
@@ -31,13 +31,11 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
     "Framework :: AsyncIO",
@@ -54,16 +52,13 @@ classifiers = [
 ]
 dynamic = ["version"]
 dependencies = [
-    # typing.Annotated since v3.9
-    # typing.Self and typing.assert_never since v3.11
     # typing.TypeVar default since v3.13
     "typing-extensions; python_version<'3.13'",
 ]
 
 [project.optional-dependencies]
 yaml = ["pyyaml"]
-pydantic = ["pydantic"]
-pydantic2 = ["pydantic-settings"]
+pydantic = ["pydantic-settings"]
 flask = ["flask"]
 aiohttp = ["aiohttp"]
 

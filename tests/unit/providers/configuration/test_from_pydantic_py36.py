@@ -1,19 +1,7 @@
 """Configuration.from_pydantic() tests."""
 
 from pydantic import BaseModel
-
-try:
-    from pydantic_settings import (
-        BaseSettings,  # type: ignore[import-not-found,unused-ignore]
-    )
-except ImportError:
-    try:
-        from pydantic import BaseSettings  # type: ignore[no-redef,unused-ignore]
-    except ImportError:
-
-        class BaseSettings:  # type: ignore[no-redef]
-            """No-op fallback"""
-
+from pydantic_settings import BaseSettings
 
 from pytest import fixture, mark, raises
 
@@ -149,7 +137,7 @@ def test_not_instance_of_settings(config):
     with raises(
         errors.Error,
         match=(
-            r"Unable to recognize settings instance, expect \"pydantic(?:_settings)?\.BaseSettings\", "
+            r"Unable to recognize settings instance, expected \"pydantic_settings\.BaseSettings\", "
             r"got {0} instead".format({})
         ),
     ):
@@ -160,7 +148,7 @@ def test_option_not_instance_of_settings(config):
     with raises(
         errors.Error,
         match=(
-            r"Unable to recognize settings instance, expect \"pydantic(?:_settings)?\.BaseSettings\", "
+            r"Unable to recognize settings instance, expected \"pydantic_settings\.BaseSettings\", "
             "got {0} instead".format({})
         ),
     ):

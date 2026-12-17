@@ -15,6 +15,7 @@ from importlib import import_module
 from inspect import (
     getmodule,
     isasyncgenfunction,
+    isclass,
     isgeneratorfunction,
     stack as inspect_stack,
 )
@@ -43,27 +44,10 @@ try:
 except ImportError:
     yaml = None
 
-has_pydantic_settings = False
-cdef bint pydantic_v1 = False
-cdef object PydanticSettings = None
-cdef str pydantic_module = "pydantic_settings"
-cdef str pydantic_extra = "pydantic2"
-
 try:
     from pydantic_settings import BaseSettings as PydanticSettings
 except ImportError:
-    try:
-        import pydantic
-    except ImportError:
-        pass
-    else:
-        # Avoid triggering deprecation warning in v2+
-        if pydantic.VERSION.startswith("1."):
-            PydanticSettings = pydantic.BaseSettings
-            pydantic_v1 = True
-            pydantic_module = "pydantic"
-            pydantic_extra = "pydantic"
-            has_pydantic_settings = True
+    has_pydantic_settings = False
 else:
     has_pydantic_settings = True
 
@@ -151,22 +135,19 @@ except ImportError:
 cdef dict pydantic_settings_to_dict(settings, dict kwargs):
     if not has_pydantic_settings:
         raise Error(
-            f"Unable to load pydantic configuration - {pydantic_module} is not installed. "
+            "Unable to load pydantic configuration - pydantic_settings is not installed. "
             "Install pydantic or install Dependency Injector with pydantic extras: "
-            f"\"pip install dependency-injector[{pydantic_extra}]\""
+            "\"pip install dependency-injector[pydantic]\""
         )
 
-    if isinstance(settings, type) and issubclass(settings, PydanticSettings):
+    if isclass(settings):
         settings = settings()
 
     if not isinstance(settings, PydanticSettings):
         raise Error(
-            f"Unable to recognize settings instance, expect \"{pydantic_module}.BaseSettings\", "
-            f"got {settings} instead"
+            "Unable to recognize settings instance, expected "
+            f"\"pydantic_settings.BaseSettings\", got {settings} instead"
         )
-
-    if pydantic_v1:
-        return settings.dict(**kwargs)
 
     return settings.model_dump(mode="python", **kwargs)
 
@@ -1788,8 +1769,7 @@ cdef class ConfigurationOption(Provider):
         Loaded configuration is merged recursively over existing configuration.
 
         :param settings: Pydantic settings instances.
-        :type settings: :py:class:`pydantic.BaseSettings` (pydantic v1) or
-            :py:class:`pydantic_settings.BaseSettings` (pydantic v2 and onwards)
+        :type settings: :py:class:`pydantic_settings.BaseSettings`
 
         :param required: When required is True, raise an exception if settings dict is empty.
         :type required: bool
@@ -2343,8 +2323,7 @@ cdef class Configuration(Object):
         Loaded configuration is merged recursively over existing configuration.
 
         :param settings: Pydantic settings instances.
-        :type settings: :py:class:`pydantic.BaseSettings` (pydantic v1) or
-            :py:class:`pydantic_settings.BaseSettings` (pydantic v2 and onwards)
+        :type settings: :py:class:`pydantic_settings.BaseSettings`
 
         :param required: When required is True, raise an exception if settings dict is empty.
         :type required: bool
