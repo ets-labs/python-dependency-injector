@@ -2,14 +2,15 @@
 
 import re
 from decimal import Decimal
+from unittest.mock import sentinel
+
+from pytest import fixture, mark, raises
+from samples.wiring import module, package, resourceclosing
+from samples.wiring.container import Container, SubContainer
+from samples.wiring.service import Service
 
 from dependency_injector import errors
 from dependency_injector.wiring import Closing, Provide, Provider, wire
-from pytest import fixture, mark, raises
-
-from samples.wiring import module, package, resourceclosing
-from samples.wiring.service import Service
-from samples.wiring.container import Container, SubContainer
 
 
 @fixture(autouse=True)
@@ -81,6 +82,20 @@ def test_class_wiring_context_arg(container: Container):
     test_service = container.service()
     test_class_object = module.TestClass(service=test_service)
     assert test_class_object.service is test_service
+
+
+def test_partial_method_wiring():
+    test_class_object = module.TestClass()
+    assert test_class_object.partial_method() is None
+
+
+def test_single_dispatch_method_wiring():
+    test_class_object = module.TestClass()
+    result = test_class_object.single_dispatch_method(sentinel.param)
+
+    assert result
+    assert result[0] is sentinel.param
+    assert isinstance(result[1], Service)
 
 
 def test_class_method_wiring():

@@ -1,14 +1,22 @@
 """Wiring module."""
 
 import importlib.machinery
+import re
 import sys
 from contextlib import suppress
-from functools import cache, wraps
+from functools import (
+    cache,
+    partial,
+    partialmethod,
+    singledispatch,
+    singledispatchmethod,
+    wraps,
+)
 from importlib import import_module, invalidate_caches as invalidate_import_caches
 from inspect import (
     Parameter,
     get_annotations,
-    getmembers,
+    getmembers_static,
     isasyncgenfunction,
     isbuiltin,
     isclass,
@@ -117,6 +125,19 @@ def _is_cyfunction(obj: Any) -> bool:
 def _is_function_like(obj: Any) -> bool:
     """Return True for pure-Python functions and Cython-compiled functions."""
     return isfunction(obj) or _is_cyfunction(obj)
+
+
+def _is_method_wrapping_descriptor(obj: Any) -> bool:
+    return isinstance(
+        obj,
+        (
+            classmethod,
+            staticmethod,
+            partialmethod,
+            singledispatchmethod,
+            MethodType,
+        ),
+    )
 
 
 from . import providers  # noqa: E402
@@ -530,7 +551,7 @@ def wire(  # noqa: C901
                                 warn_unresolved=warn_unresolved,
                                 warn_unresolved_stacklevel=1,
                             )
-                        elif _is_method(cls_member):
+                        elif _is_method_like_static(cls_member):
                             _patch_method(
                                 cls,
                                 cls_member_name,
@@ -565,12 +586,14 @@ def unwire(  # noqa: C901
             modules.extend(_fetch_modules(package))
 
     for module in modules:
-        for name, member in getmembers(module):
+        for name, member in getmembers_static(module):
             if _is_function_like(member):
-                _unpatch(module, name, member)
+                _unpatch(name, member)
             elif isclass(member):
-                for method_name, method in getmembers(member, _is_function_like):
-                    _unpatch(member, method_name, method)
+                for method_name, method in getmembers_static(
+                    member, _is_method_like_static
+                ):
+                    _unpatch(method_name, method)
 
         for patched in _patched_registry.get_callables_from_module(module):
             _unbind_injections(patched)
@@ -616,6 +639,48 @@ def _patch_fn(
     setattr(module, name, fn)
 
 
+@singledispatch
+def unwrap_descriptor(fn: object) -> tuple[object, Callable[[Any], Any]] | None:
+    return None
+
+
+@unwrap_descriptor.register
+def _(fn: classmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.__func__, classmethod
+
+
+@unwrap_descriptor.register
+def _(fn: staticmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.__func__, staticmethod
+
+
+@unwrap_descriptor.register
+def _(fn: singledispatchmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.func, singledispatchmethod
+
+
+@unwrap_descriptor.register
+def _(fn: partialmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.func, lambda f: partialmethod(f, *fn.args, **fn.keywords)
+
+
+@unwrap_descriptor.register
+def _(fn: MethodType) -> tuple[object, Callable[[Any], Any]]:
+    return fn.__func__, lambda f: MethodType(f, fn.__self__)
+
+
+def _unwrap_method(
+    fn: object,
+) -> tuple[Optional[Callable[..., Any]], list[Callable[[Any], Any]]]:
+    stack: list[Callable[[Any], Any]] = []
+
+    while (layer := unwrap_descriptor(fn)) is not None:
+        fn, wrapper = layer
+        stack.append(wrapper)
+
+    return fn if callable(fn) else None, stack
+
+
 def _patch_method(
     cls: type,
     name: str,
@@ -624,28 +689,17 @@ def _patch_method(
     warn_unresolved: bool = False,
     warn_unresolved_stacklevel: int = 0,
 ) -> None:
-    if (
-        hasattr(cls, "__dict__")
-        and name in cls.__dict__
-        and isinstance(cls.__dict__[name], (classmethod, staticmethod))
-    ):
-        method = cls.__dict__[name]
-        fn = method.__func__
-    else:
-        # For inherited methods, check if the underlying function is already
-        # patched on a parent class. If so, skip to preserve the classmethod
-        # descriptor protocol (cls binding) for subclasses.
-        # See: https://github.com/ets-labs/python-dependency-injector/issues/947
-        underlying = getattr(method, "__func__", None)
-        if underlying is not None and _is_patched(underlying):
-            return
-        fn = method
+    fn, packs = _unwrap_method(method)
 
-    if not _is_patched(fn):
-        reference_injections, reference_closing = _fetch_reference_injections(fn)
-        if not reference_injections:
-            return
-        fn = _get_patched(fn, reference_injections, reference_closing)
+    if fn is None or _is_patched(fn):
+        return
+
+    reference_injections, reference_closing = _fetch_reference_injections(fn)
+
+    if not reference_injections:
+        return
+
+    fn = _get_patched(fn, reference_injections, reference_closing)
 
     _bind_injections(
         fn,
@@ -658,29 +712,19 @@ def _patch_method(
         # Hotfix, see: https://github.com/ets-labs/python-dependency-injector/issues/884
         return
 
-    if isinstance(method, (classmethod, staticmethod)):
-        fn = type(method)(fn)
+    for pack in reversed(packs):
+        fn = pack(fn)
 
     setattr(cls, name, fn)
 
 
-def _unpatch(
-    module: ModuleType,
-    name: str,
-    fn: Callable[..., Any],
-) -> None:
-    if (
-        hasattr(module, "__dict__")
-        and name in module.__dict__
-        and isinstance(module.__dict__[name], (classmethod, staticmethod))
-    ):
-        method = module.__dict__[name]
-        fn = method.__func__
+def _unpatch(name: str, fn: Callable[..., Any]) -> None:
+    unwrapped, _ = _unwrap_method(fn)
 
-    if not _is_patched(fn):
+    if unwrapped is None or not _is_patched(unwrapped):
         return
 
-    _unbind_injections(fn)
+    _unbind_injections(unwrapped)
 
 
 def _patch_attribute(
@@ -732,6 +776,11 @@ def _extract_marker(parameter: Parameter) -> Optional["_Marker"]:
     return None
 
 
+_re_signature_error = re.compile(
+    r"builtin has invalid signature|no signature found|not supported by signature"
+)
+
+
 @cache
 def _fetch_reference_injections(  # noqa: C901
     fn: Callable[..., Any],
@@ -745,12 +794,9 @@ def _fetch_reference_injections(  # noqa: C901
     try:
         signature = inspect_signature(fn)
     except ValueError as exception:
-        if "no signature found" in str(exception):
+        if _re_signature_error.search(str(exception)):
             return {}, {}
-        elif "not supported by signature" in str(exception):
-            return {}, {}
-        else:
-            raise exception
+        raise
 
     injections = {}
     closing = {}
@@ -827,6 +873,10 @@ def _fetch_modules(package):
 
 def _is_method(member) -> bool:
     return ismethod(member) or _is_function_like(member)
+
+
+def _is_method_like_static(member) -> bool:
+    return _is_function_like(member) or _is_method_wrapping_descriptor(member)
 
 
 def _is_marker(member) -> bool:
@@ -1235,8 +1285,8 @@ def _get_sync_patched(fn: F, patched: PatchedCallable) -> F:
     return cast(F, _patched)
 
 
-def _get_members_and_annotated(obj: Any) -> Iterable[tuple[str, Any]]:
-    members = getmembers(obj)
+def _get_members_and_annotated(obj: Any) -> Iterable[Tuple[str, Any]]:
+    members = getmembers_static(obj)
     annotations = get_annotations(obj)
     for annotation_name, annotation in annotations.items():
         if get_origin(annotation) is Annotated:

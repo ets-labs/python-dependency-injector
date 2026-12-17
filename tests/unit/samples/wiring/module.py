@@ -1,14 +1,14 @@
 """Test module for wiring."""
 
 from decimal import Decimal
+from functools import partialmethod, singledispatchmethod
 from typing import Callable
 
 from dependency_injector import providers
-from dependency_injector.wiring import inject, Provide, Provider
+from dependency_injector.wiring import Provide, Provider, inject
 
 from .container import Container, SubContainer
 from .service import Service
-
 
 service: Service = Provide[Container.service]
 service_provider: Callable[..., Service] = Provider[Container.service]
@@ -25,6 +25,13 @@ class TestClass:
     def __init__(self, service: Service = Provide[Container.service]):
         self.service = service
 
+    def method(self, service: Service = Provide["service"], return_service: bool = True):
+        if return_service:
+            return service
+        return None
+
+    partial_method = partialmethod(method, return_service=False)
+
     @inject
     def method(self, service: Service = Provide[Container.service]):
         return service
@@ -38,6 +45,12 @@ class TestClass:
     @inject
     def static_method(service: Service = Provide[Container.service]):
         return service
+
+    @singledispatchmethod
+    @classmethod
+    def single_dispatch_method(cls, param: object, service: Service = Provide["service"]):
+        print("single_dispatch_method")
+        return param, service
 
 
 @inject
