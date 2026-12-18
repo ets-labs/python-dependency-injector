@@ -69,7 +69,6 @@ Resource provider supports 4 types of initializers:
 - Function
 - Context Manager
 - Generator (legacy)
-- Subclass of ``resources.Resource`` (legacy)
 
 Function initializer
 --------------------
@@ -199,60 +198,6 @@ object is not mandatory. You can leave ``yield`` statement empty:
    Generator initializers are automatically wrapped with ``contextmanager`` or ``asynccontextmanager`` decorator when
    provided to a ``Resource`` provider.
 
-Subclass initializer (legacy)
------------------------------
-
-You can create resource initializer by implementing a subclass of the ``resources.Resource``:
-
-.. code-block:: python
-
-   from dependency_injector import resources
-
-
-   class MyResource(resources.Resource):
-
-       def init(self, argument1=..., argument2=...) -> SomeResource:
-           return SomeResource()
-
-       def shutdown(self, resource: SomeResource) -> None:
-           # shutdown
-           ...
-
-
-   class Container(containers.DeclarativeContainer):
-
-       resource = providers.Resource(
-           MyResource,
-           argument1=...,
-           argument2=...,
-       )
-
-Subclass must implement two methods: ``init()`` and ``shutdown()``.
-
-Method ``init()`` receives arguments specified in resource provider.
-It performs initialization and returns resource object. Returning of the object
-is not mandatory.
-
-Method ``shutdown()`` receives resource object returned from ``init()``. If ``init()``
-didn't return an object ``shutdown()`` method will be called anyway with ``None`` as a
-first argument.
-
-.. code-block:: python
-
-   from dependency_injector import resources
-
-
-   class MyResource(resources.Resource):
-
-       def init(self, argument1=..., argument2=...) -> None:
-           # initialization
-           ...
-
-       def shutdown(self, _: None) -> None:
-           # shutdown
-           ...
-
-
 .. _resource-provider-wiring-closing:
 
 Scoping Resources using specialized subclasses
@@ -263,7 +208,7 @@ Allowing for example to only initialize a subgroup of resources.
 
 .. code-block:: python
 
-   class ScopedResource(resources.Resource):
+   class ScopedResource(providers.Resource):
        pass
 
    def init_service(name) -> Service:
@@ -393,29 +338,6 @@ Asynchronous Context Manager initializer:
            argument2=...,
        )
 
-Asynchronous subclass initializer:
-
-.. code-block:: python
-
-   from dependency_injector import resources
-
-
-   class AsyncConnection(resources.AsyncResource):
-
-       async def init(self, argument1=..., argument2=...):
-           yield await connect()
-
-       async def shutdown(self, connection):
-           await connection.close()
-
-
-   class Container(containers.DeclarativeContainer):
-
-       resource = providers.Resource(
-           AsyncConnection,
-           argument1=...,
-           argument2=...,
-       )
 
 When you use resource provider with asynchronous initializer you need to call its ``__call__()``,
 ``init()``, and ``shutdown()`` methods asynchronously:
