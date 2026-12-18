@@ -9,7 +9,7 @@ from typing import (
     assert_type,
 )
 
-from dependency_injector import providers, resources
+from dependency_injector import providers
 
 
 # Test 1: to check the return type with function
@@ -40,19 +40,6 @@ def init3() -> Generator[list[int], None, None]:
 provider3 = providers.Resource(init3)
 var3 = provider3()
 assert_type(var3, list[int])
-
-
-# Test 4: to check the return type with resource subclass
-class MyResource4(resources.Resource[list[int]]):
-    def init(self, *args: Any, **kwargs: Any) -> list[int]:
-        return []
-
-    def shutdown(self, resource: list[int] | None) -> None: ...
-
-
-provider4 = providers.Resource(MyResource4)
-var4 = provider4()
-assert_type(var4, list[int])
 
 
 # Test 5: to check the return type with async function
@@ -94,23 +81,6 @@ provider7 = providers.Resource(init7)
 async def _provide7() -> None:
     var1 = await provider7()  # type: ignore
     var2 = await provider7.async_()
-    assert_type(var2, list[int])
-
-
-# Test 8: to check the return type with async resource subclass
-class MyResource8(resources.AsyncResource[list[int]]):
-    async def init(self, *args: Any, **kwargs: Any) -> list[int]:
-        return []
-
-    async def shutdown(self, resource: list[int] | None) -> None: ...
-
-
-provider8 = providers.Resource(MyResource8)
-
-
-async def _provide8() -> None:
-    var1 = await provider8()  # type: ignore
-    var2 = await provider8.async_()
     assert_type(var2, list[int])
 
 

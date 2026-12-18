@@ -4,10 +4,12 @@ import asyncio
 import decimal
 import sys
 from contextlib import contextmanager
+from types import TracebackType
+from typing import Any
 
 from pytest import mark, raises
 
-from dependency_injector import containers, errors, providers, resources
+from dependency_injector import containers, errors, providers
 
 
 def init_fn(*args, **kwargs):
@@ -246,14 +248,14 @@ async def test_async_init_context_manager_in_one_context() -> None:
 
 
 def test_init_class():
-    class TestResource(resources.Resource):
+    class TestResource:
         init_counter = 0
         shutdown_counter = 0
 
-        def init(self):
+        def __enter__(self) -> None:
             self.__class__.init_counter += 1
 
-        def shutdown(self, _):
+        def __exit__(self, *_: Any) -> None:
             self.__class__.shutdown_counter += 1
 
     provider = providers.ContextLocalResource(TestResource)

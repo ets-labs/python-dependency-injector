@@ -3,11 +3,12 @@
 import asyncio
 import inspect
 from contextlib import asynccontextmanager, contextmanager
-from typing import Any
+from types import TracebackType
+from typing import Any, AsyncContextManager, NoReturn
 
 from pytest import mark, raises
 
-from dependency_injector import containers, providers, resources
+from dependency_injector import containers, providers
 
 
 @mark.asyncio
@@ -115,19 +116,18 @@ async def test_init_async_context_manager() -> None:
 async def test_init_async_class():
     resource = object()
 
-    class TestResource(resources.AsyncResource):
+    class TestResource(AsyncContextManager[object]):
         init_counter = 0
         shutdown_counter = 0
 
-        async def init(self):
+        async def __aenter__(self):
             await asyncio.sleep(0.001)
             self.__class__.init_counter += 1
             return resource
 
-        async def shutdown(self, resource_):
+        async def __aexit__(self, *_: Any) -> None:
             await asyncio.sleep(0.001)
             self.__class__.shutdown_counter += 1
-            assert resource_ is resource
 
     provider = providers.Resource(TestResource)
 
@@ -148,40 +148,6 @@ async def test_init_async_class():
     await provider.shutdown()
     assert TestResource.init_counter == 2
     assert TestResource.shutdown_counter == 2
-
-
-def test_init_async_class_generic_typing():
-    # See issue: https://github.com/ets-labs/python-dependency-injector/issues/488
-    class TestDependency:
-        ...
-
-    class TestAsyncResource(resources.AsyncResource[TestDependency]):
-        async def init(self, *args: Any, **kwargs: Any) -> TestDependency:
-            return TestDependency()
-
-        async def shutdown(self, resource: TestDependency) -> None: ...
-
-    assert issubclass(TestAsyncResource, resources.AsyncResource) is True
-
-
-def test_init_async_class_abc_init_definition_is_required():
-    class TestAsyncResource(resources.AsyncResource):
-        ...
-
-    with raises(TypeError) as context:
-        TestAsyncResource()
-
-    assert "Can't instantiate abstract class TestAsyncResource" in str(context.value)
-    assert "init" in str(context.value)
-
-
-def test_init_async_class_abc_shutdown_definition_is_not_required():
-    class TestAsyncResource(resources.AsyncResource):
-        async def init(self):
-            ...
-
-    assert hasattr(TestAsyncResource(), "shutdown") is True
-    assert inspect.iscoroutinefunction(TestAsyncResource.shutdown) is True
 
 
 @mark.asyncio
@@ -223,12 +189,12 @@ async def test_init_async_gen_with_error():
 
 @mark.asyncio
 async def test_init_async_subclass_with_error():
-    class _Resource(resources.AsyncResource):
-        async def init(self):
+    class _Resource(AsyncContextManager[Any]):
+        async def __aenter__(self) -> NoReturn:
             raise RuntimeError()
 
-        async def shutdown(self, resource):
-            pass
+        async def __aexit__(self, *_: Any) -> None:
+            """Do nothing"""
 
     provider = providers.Resource(_Resource)
 

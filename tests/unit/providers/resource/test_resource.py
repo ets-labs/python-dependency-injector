@@ -7,7 +7,7 @@ from typing import Any
 
 from pytest import mark, raises
 
-from dependency_injector import containers, errors, providers, resources
+from dependency_injector import containers, errors, providers
 
 
 def init_fn(*args, **kwargs):
@@ -161,14 +161,14 @@ def test_init_context_manager() -> None:
 
 
 def test_init_class():
-    class TestResource(resources.Resource):
+    class TestResource:
         init_counter = 0
         shutdown_counter = 0
 
-        def init(self):
+        def __enter__(self) -> None:
             self.__class__.init_counter += 1
 
-        def shutdown(self, _):
+        def __exit__(self, *_: Any) -> None:
             self.__class__.shutdown_counter += 1
 
     provider = providers.Resource(TestResource)
@@ -190,39 +190,6 @@ def test_init_class():
     provider.shutdown()
     assert TestResource.init_counter == 2
     assert TestResource.shutdown_counter == 2
-
-
-def test_init_class_generic_typing():
-    # See issue: https://github.com/ets-labs/python-dependency-injector/issues/488
-    class TestDependency:
-        ...
-
-    class TestResource(resources.Resource[TestDependency]):
-        def init(self, *args: Any, **kwargs: Any) -> TestDependency:
-            return TestDependency()
-
-        def shutdown(self, resource: TestDependency) -> None: ...
-
-    assert issubclass(TestResource, resources.Resource) is True
-
-
-def test_init_class_abc_init_definition_is_required():
-    class TestResource(resources.Resource):
-        ...
-
-    with raises(TypeError) as context:
-        TestResource()
-
-    assert "Can't instantiate abstract class TestResource" in str(context.value)
-    assert "init" in str(context.value)
-
-
-def test_init_class_abc_shutdown_definition_is_not_required():
-    class TestResource(resources.Resource):
-        def init(self):
-            ...
-
-    assert hasattr(TestResource(), "shutdown") is True
 
 
 def test_init_not_callable():

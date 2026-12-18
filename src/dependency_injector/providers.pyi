@@ -30,8 +30,6 @@ try:
 except ImportError:
     pass
 
-from . import resources
-
 Injection = Any
 ProviderParent = "Provider" | Any
 T = TypeVar("T")
@@ -445,20 +443,6 @@ class Dict(Provider[dict[Any, Any]]):
     def clear_kwargs(self) -> _Self: ...
 
 class BaseResource(Provider[T]):
-    @overload
-    def __init__(
-        self,
-        provides: type[resources.Resource[T]] | None = None,
-        *args: Injection,
-        **kwargs: Injection,
-    ) -> None: ...
-    @overload
-    def __init__(
-        self,
-        provides: type[resources.AsyncResource[T]] | None = None,
-        *args: Injection,
-        **kwargs: Injection,
-    ) -> None: ...
     @overload
     def __init__(
         self,
