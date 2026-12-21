@@ -3,6 +3,7 @@
 import importlib.machinery
 import re
 import sys
+from abc import ABCMeta, abstractmethod
 from contextlib import suppress
 from functools import (
     cache,
@@ -13,6 +14,7 @@ from functools import (
     wraps,
 )
 from importlib import import_module, invalidate_caches as invalidate_import_caches
+from importlib.abc import PathEntryFinder
 from inspect import (
     Parameter,
     getmembers_static,
@@ -216,7 +218,7 @@ class PatchedRegistry:
                 continue
             yield patched_callable.patched
 
-    def get_callable(self, fn: Callable[..., Any]) -> "PatchedCallable":
+    def get_callable(self, fn: Callable[..., Any]) -> Optional["PatchedCallable"]:
         return self._callables.get(fn)
 
     def has_callable(self, fn: Callable[..., Any]) -> bool:
@@ -375,7 +377,7 @@ class ProvidersMap:
         self,
         original: providers.Provider,
     ) -> Optional[providers.Provider]:
-        modifiers = []
+        modifiers: list[Any] = []
         while isinstance(
             original,
             (
@@ -958,8 +960,9 @@ def _safe_is_subclass(instance: Any, cls: type) -> bool:
         return False
 
 
-class Modifier:
+class Modifier(metaclass=ABCMeta):
 
+    @abstractmethod
     def modify(
         self,
         provider: providers.ConfigurationOption,
@@ -1022,7 +1025,7 @@ class RequiredModifier(Modifier):
     ) -> providers.Provider:
         provider = provider.required()
         if self.type_modifier:
-            provider = provider.as_(self.type_modifier.type_)
+            return provider.as_(self.type_modifier.type_)
         return provider
 
     def __repr__(self) -> str:
@@ -1065,7 +1068,7 @@ class ProvidedInstance(Modifier):
     TYPE_CALL = "call"
 
     def __init__(self) -> None:
-        self.segments = []
+        self.segments: list[tuple[Any, Any]] = []
 
     def __getattr__(self, item: str) -> Self:
         self.segments.append((self.TYPE_ATTRIBUTE, item))
@@ -1186,8 +1189,8 @@ class AutoLoader:
     """
 
     def __init__(self) -> None:
-        self.containers = []
-        self._path_hook = None
+        self.containers: list[Container] = []
+        self._path_hook: Optional[Callable[[str], PathEntryFinder]] = None
 
     def register_containers(self, *containers) -> None:
         self.containers.extend(containers)
