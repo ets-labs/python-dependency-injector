@@ -27,8 +27,9 @@ class Dispatcher:
                 asyncio.create_task(self._run_monitor(monitor)),
             )
 
-        asyncio.get_event_loop().add_signal_handler(signal.SIGTERM, self.stop)
-        asyncio.get_event_loop().add_signal_handler(signal.SIGINT, self.stop)
+        loop = asyncio.get_running_loop()
+        loop.add_signal_handler(signal.SIGTERM, self.stop)
+        loop.add_signal_handler(signal.SIGINT, self.stop)
 
         await asyncio.gather(*self._monitor_tasks, return_exceptions=True)
 
