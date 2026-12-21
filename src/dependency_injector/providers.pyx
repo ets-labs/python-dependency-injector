@@ -16,6 +16,7 @@ from inspect import (
     getmodule,
     isasyncgenfunction,
     isclass,
+    iscoroutinefunction,
     isgeneratorfunction,
     stack as inspect_stack,
 )
@@ -4928,11 +4929,6 @@ def traverse(*providers, types=None):
             continue
 
         yield visiting
-
-if sys.version_info >= (3, 11):
-    from inspect import iscoroutinefunction
-else:
-    from asyncio import iscoroutinefunction
 
 def _resolve_string_import(provides):
     if provides is None:
