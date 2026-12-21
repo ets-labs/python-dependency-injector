@@ -1,6 +1,6 @@
 """`Factory` provider delegation example."""
 
-from typing import Callable
+from collections.abc import Callable
 
 from dependency_injector import containers, providers
 

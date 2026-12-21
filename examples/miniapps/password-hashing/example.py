@@ -1,6 +1,6 @@
 """Password hashing example."""
 
-from typing import Callable
+from collections.abc import Callable
 
 import passlib.hash
 

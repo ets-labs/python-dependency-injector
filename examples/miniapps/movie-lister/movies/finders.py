@@ -2,7 +2,7 @@
 
 import csv
 import sqlite3
-from typing import Callable
+from collections.abc import Callable
 
 from .entities import Movie
 

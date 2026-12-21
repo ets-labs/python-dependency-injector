@@ -1,7 +1,7 @@
 """Repositories module."""
 
 from contextlib import AbstractContextManager
-from typing import Callable, Iterator
+from collections.abc import Callable, Iterator
 
 from sqlalchemy.orm import Session
 

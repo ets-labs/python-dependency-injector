@@ -1,7 +1,7 @@
 """Database module."""
 
 from contextlib import contextmanager, AbstractContextManager
-from typing import Callable
+from collections.abc import Callable
 import logging
 
 from sqlalchemy import create_engine, orm

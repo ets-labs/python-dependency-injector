@@ -1,12 +1,9 @@
+from collections.abc import Awaitable, Callable as _Callable, Iterable, Iterator
 from pathlib import Path
 from typing import (
     Any,
-    Awaitable,
-    Callable as _Callable,
     ClassVar,
     Generic,
-    Iterable,
-    Iterator,
     Self as _Self,
     TypeVar,
     overload,

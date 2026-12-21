@@ -1,4 +1,5 @@
-from typing import Annotated, Iterator
+from collections.abc import Iterator
+from typing import Annotated
 
 from dependency_injector.containers import DeclarativeContainer
 from dependency_injector.providers import Object, Resource

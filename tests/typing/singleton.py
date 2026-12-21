@@ -1,4 +1,5 @@
-from typing import Any, Callable, assert_type
+from collections.abc import Callable
+from typing import Any, assert_type
 
 from dependency_injector import providers
 

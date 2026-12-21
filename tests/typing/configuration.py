@@ -93,6 +93,4 @@ config6 = providers.Configuration(
 )
 
 # Test 7: pydantic class
-config7_pydantic_class = providers.Configuration(
-    pydantic_settings=[PydanticSettings]
-)
+config7_pydantic_class = providers.Configuration(pydantic_settings=[PydanticSettings])

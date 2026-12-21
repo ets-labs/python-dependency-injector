@@ -1,4 +1,5 @@
-from typing import Coroutine, Any, assert_type
+from collections.abc import Coroutine
+from typing import Any, assert_type
 
 from dependency_injector import providers
 

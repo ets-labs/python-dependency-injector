@@ -4,6 +4,7 @@ import importlib.machinery
 import re
 import sys
 from abc import ABCMeta, abstractmethod
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from contextlib import suppress
 from functools import (
     cache,
@@ -33,11 +34,6 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
-    AsyncIterator,
-    Callable,
-    Iterable,
-    Iterator,
-    Optional,
     Protocol,
     Self,
     TypeVar,
@@ -58,7 +54,7 @@ except ImportError:
 INSPECT_EXCLUSION_FILTERS: list[Callable[[Any], bool]] = [isbuiltin]
 
 
-def extract_marker(value: Any) -> Optional["_Marker"]:
+def extract_marker(value: Any) -> "_Marker | None":
     """Extract :class:`_Marker` from arbitrary object or return ``None``."""
     if _is_marker(marker := _extract_marker(value)):
         return marker
@@ -218,7 +214,7 @@ class PatchedRegistry:
                 continue
             yield patched_callable.patched
 
-    def get_callable(self, fn: Callable[..., Any]) -> Optional["PatchedCallable"]:
+    def get_callable(self, fn: Callable[..., Any]) -> "PatchedCallable | None":
         return self._callables.get(fn)
 
     def has_callable(self, fn: Callable[..., Any]) -> bool:
@@ -255,10 +251,10 @@ class PatchedCallable:
 
     def __init__(
         self,
-        patched: Optional[Callable[..., Any]] = None,
-        original: Optional[Callable[..., Any]] = None,
-        reference_injections: Optional[dict[Any, Any]] = None,
-        reference_closing: Optional[dict[Any, Any]] = None,
+        patched: Callable[..., Any] | None = None,
+        original: Callable[..., Any] | None = None,
+        reference_injections: dict[Any, Any] | None = None,
+        reference_closing: dict[Any, Any] | None = None,
     ) -> None:
         self.patched = patched
         self.original = original
@@ -330,9 +326,9 @@ class ProvidersMap:
 
     def resolve_provider(
         self,
-        provider: Union[providers.Provider, str],
-        modifier: Optional["Modifier"] = None,
-    ) -> Optional[providers.Provider]:
+        provider: providers.Provider | str,
+        modifier: "Modifier | None" = None,
+    ) -> providers.Provider | None:
         if isinstance(provider, providers.Delegate):
             return self._resolve_delegate(provider)
         elif isinstance(
@@ -357,8 +353,8 @@ class ProvidersMap:
     def _resolve_string_id(
         self,
         id: str,
-        modifier: Optional["Modifier"] = None,
-    ) -> Optional[providers.Provider]:
+        modifier: "Modifier | None" = None,
+    ) -> providers.Provider | None:
         if id == self.CONTAINER_STRING_ID:
             return self._container.__self__
 
@@ -376,7 +372,7 @@ class ProvidersMap:
     def _resolve_provided_instance(
         self,
         original: providers.Provider,
-    ) -> Optional[providers.Provider]:
+    ) -> providers.Provider | None:
         modifiers: list[Any] = []
         while isinstance(
             original,
@@ -412,7 +408,7 @@ class ProvidersMap:
     def _resolve_delegate(
         self,
         original: providers.Delegate,
-    ) -> Optional[providers.Provider]:
+    ) -> providers.Provider | None:
         provider = self._resolve_provider(original.provides)
         if provider:
             provider = provider.provider
@@ -422,7 +418,7 @@ class ProvidersMap:
         self,
         original: providers.ConfigurationOption,
         as_: Any = None,
-    ) -> Optional[providers.Provider]:
+    ) -> providers.Provider | None:
         original_root = original._get_root()
         new = self._resolve_provider(original_root)
         if new is None:
@@ -447,7 +443,7 @@ class ProvidersMap:
     def _resolve_provider(
         self,
         original: providers.Provider,
-    ) -> Optional[providers.Provider]:
+    ) -> providers.Provider | None:
         try:
             return self._map[original]
         except KeyError:
@@ -509,8 +505,8 @@ def _is_wirable_method(name: str) -> bool:
 def wire(  # noqa: C901
     container: Container,
     *,
-    modules: Optional[Iterable[ModuleType]] = None,
-    packages: Optional[Iterable[ModuleType]] = None,
+    modules: Iterable[ModuleType] | None = None,
+    packages: Iterable[ModuleType] | None = None,
     keep_cache: bool = False,
     warn_unresolved: bool = False,
 ) -> None:
@@ -597,8 +593,8 @@ def wire(  # noqa: C901
 
 def unwire(  # noqa: C901
     *,
-    modules: Optional[Iterable[ModuleType]] = None,
-    packages: Optional[Iterable[ModuleType]] = None,
+    modules: Iterable[ModuleType] | None = None,
+    packages: Iterable[ModuleType] | None = None,
 ) -> None:
     """Wire provided packages and modules with previous wired providers."""
     modules = [*modules] if modules else []
@@ -693,7 +689,7 @@ def _(fn: MethodType) -> tuple[object, Callable[[Any], Any]]:
 
 def _unwrap_method(
     fn: object,
-) -> tuple[Optional[Callable[..., Any]], list[Callable[[Any], Any]]]:
+) -> tuple[Callable[..., Any] | None, list[Callable[[Any], Any]]]:
     stack: list[Callable[[Any], Any]] = []
 
     while (layer := unwrap_descriptor(fn)) is not None:
@@ -782,7 +778,7 @@ def _unpatch_attribute(patched: PatchedAttribute) -> None:
     setattr(patched.member, patched.name, patched.marker)
 
 
-def _marker_from_annotated(annotated: Any) -> Optional["_Marker"]:
+def _marker_from_annotated(annotated: Any) -> "_Marker | None":
     """Extract :class:`_Marker` from ``Annotated[...]`` type hint."""
     if get_origin(annotated) is Annotated:
         for _ in (it := iter(get_args(annotated))):
@@ -1003,7 +999,7 @@ def as_(type_: type) -> TypeModifier:
 
 class RequiredModifier(Modifier):
 
-    def __init__(self, type_modifier: Optional[TypeModifier] = None) -> None:
+    def __init__(self, type_modifier: TypeModifier | None = None) -> None:
         self.type_modifier = type_modifier
 
     def as_int(self) -> Self:
@@ -1153,8 +1149,8 @@ else:
 
         def __init__(
             self,
-            provider: Union[providers.Provider, Container, str],
-            modifier: Optional[Modifier] = None,
+            provider: providers.Provider | Container | str,
+            modifier: Modifier | None = None,
         ) -> None:
             if _is_declarative_container(provider):
                 provider = provider.__self__
@@ -1190,7 +1186,7 @@ class AutoLoader:
 
     def __init__(self) -> None:
         self.containers: list[Container] = []
-        self._path_hook: Optional[Callable[[str], PathEntryFinder]] = None
+        self._path_hook: Callable[[str], PathEntryFinder] | None = None
 
     def register_containers(self, *containers) -> None:
         self.containers.extend(containers)

@@ -1,10 +1,7 @@
-from contextlib import contextmanager, asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from typing import (
     Any,
-    AsyncGenerator,
-    AsyncIterator,
-    Generator,
-    Iterator,
     Self,
     assert_type,
 )

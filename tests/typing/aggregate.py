@@ -1,3 +1,4 @@
+from collections.abc import Awaitable
 from typing import assert_type
 
 from dependency_injector import providers
@@ -21,6 +22,8 @@ assert_type(provider1, providers.Aggregate[str])
 assert_type(provider_a_1, providers.Provider[str])
 assert_type(provider_b_1, providers.Provider[str])
 assert_type(val1, str)
+assert_type(provider1(provider_name="a"), str)
+assert_type(provider1.async_("a"), Awaitable[str])
 
 provider1_set_non_string_keys = providers.Aggregate[str]()
 provider1_set_non_string_keys.set_providers({Cat: providers.Object("str")})
