@@ -15,7 +15,6 @@ from functools import (
 from importlib import import_module, invalidate_caches as invalidate_import_caches
 from inspect import (
     Parameter,
-    get_annotations,
     getmembers_static,
     isasyncgenfunction,
     isbuiltin,
@@ -48,42 +47,54 @@ from typing import (
 )
 from warnings import warn
 
-MARKER_EXTRACTORS: list[Callable[[Any], Any]] = []
+try:  # python>=3.13
+    from typing import TypeIs
+except ImportError:
+    from typing_extensions import TypeIs
+
+
 INSPECT_EXCLUSION_FILTERS: list[Callable[[Any], bool]] = [isbuiltin]
+
+
+def extract_marker(value: Any) -> Optional["_Marker"]:
+    """Extract :class:`_Marker` from arbitrary object or return ``None``."""
+    if _is_marker(marker := _extract_marker(value)):
+        return marker
+    return None
+
+
+@singledispatch
+def _extract_marker(param: object) -> Any:
+    return param
+
 
 with suppress(ImportError):
     from fastapi.params import Depends as FastAPIDepends
 
-    def extract_marker_from_fastapi(param: Any) -> Any:
-        if isinstance(param, FastAPIDepends):
-            return param.dependency
-        return None
+    @_extract_marker.register
+    def _(param: FastAPIDepends) -> Any:
+        return param.dependency
 
-    MARKER_EXTRACTORS.append(extract_marker_from_fastapi)
 
 with suppress(ImportError):  # fast_depends >=3.0.0
     from fast_depends.dependencies.model import (  # type: ignore[attr-defined]
         Dependant as FastDependant,
     )
 
-    def extract_marker_from_dependant_fast_depends(param: Any) -> Any:
-        if isinstance(param, FastDependant):
-            return param.dependency
-        return None
+    @_extract_marker.register
+    def _(param: FastDependant) -> Any:
+        return param.dependency
 
-    MARKER_EXTRACTORS.append(extract_marker_from_dependant_fast_depends)
 
 with suppress(ImportError):  # fast_depends <3.0.0
     from fast_depends.dependencies import (  # type: ignore[attr-defined]
         Depends as FastDepends,
     )
 
-    def extract_marker_from_fast_depends(param: Any) -> Any:
-        if isinstance(param, FastDepends):
-            return param.dependency
-        return None
+    @_extract_marker.register
+    def _(param: FastDepends) -> Any:
+        return param.dependency
 
-    MARKER_EXTRACTORS.append(extract_marker_from_fast_depends)
 
 @cache
 def is_stdlib_module(name: str) -> bool:
@@ -115,6 +126,15 @@ with suppress(ImportError):
         return isinstance(obj, WerkzeugLocalProxy)
 
     INSPECT_EXCLUSION_FILTERS.append(is_werkzeug_local_proxy)
+
+
+try:  # python>=3.14
+    from annotationlib import Format, get_annotations
+except ImportError:
+    from inspect import get_annotations
+else:
+    get_annotations = partial(get_annotations, format=Format.FORWARDREF)  # type: ignore[assignment]
+    inspect_signature = partial(inspect_signature, annotation_format=Format.FORWARDREF)  # type: ignore[assignment]
 
 
 def _is_cyfunction(obj: Any) -> bool:
@@ -760,22 +780,31 @@ def _unpatch_attribute(patched: PatchedAttribute) -> None:
     setattr(patched.member, patched.name, patched.marker)
 
 
-def _extract_marker(parameter: Parameter) -> Optional["_Marker"]:
-    if get_origin(parameter.annotation) is Annotated:
-        candidates = get_args(parameter.annotation)[1:]
-    else:
-        candidates = (parameter.default,)
-
-    for marker in candidates:
-        for marker_extractor in MARKER_EXTRACTORS:
-            if _marker := marker_extractor(marker):
-                marker = _marker
-                break
-        if _is_marker(marker):
-            return marker
+def _marker_from_annotated(annotated: Any) -> Optional["_Marker"]:
+    """Extract :class:`_Marker` from ``Annotated[...]`` type hint."""
+    if get_origin(annotated) is Annotated:
+        for _ in (it := iter(get_args(annotated))):
+            for candidate in it:
+                if marker := extract_marker(candidate):
+                    return marker
     return None
 
 
+_empty_param = Parameter.empty
+
+
+def none_on_empty_param(fn: Callable[[Any], T | None]) -> Callable[[Any], T | None]:
+    @wraps(fn)
+    def f(value: Any) -> T | None:
+        if value is _empty_param:
+            return None
+        return fn(value)
+
+    return f
+
+
+_marker_from_param_annotation = none_on_empty_param(_marker_from_annotated)
+_marker_from_param_default = none_on_empty_param(extract_marker)
 _re_signature_error = re.compile(
     r"builtin has invalid signature|no signature found|not supported by signature"
 )
@@ -801,7 +830,10 @@ def _fetch_reference_injections(  # noqa: C901
     injections = {}
     closing = {}
     for parameter_name, parameter in signature.parameters.items():
-        marker = _extract_marker(parameter)
+        marker = (  # fmt: off
+            _marker_from_param_annotation(parameter.annotation)
+            or _marker_from_param_default(parameter.default)
+        )  # fmt: on
 
         if marker is None:
             continue
@@ -879,8 +911,8 @@ def _is_method_like_static(member) -> bool:
     return _is_function_like(member) or _is_method_wrapping_descriptor(member)
 
 
-def _is_marker(member) -> bool:
-    return isinstance(member, _Marker)
+def _is_marker(member: Any) -> TypeIs["_Marker"]:
+    return isinstance(member, _Marker)  # type: ignore[misc]
 
 
 def _get_patched(
@@ -1285,17 +1317,12 @@ def _get_sync_patched(fn: F, patched: PatchedCallable) -> F:
     return cast(F, _patched)
 
 
-def _get_members_and_annotated(obj: Any) -> Iterable[Tuple[str, Any]]:
+def _get_members_and_annotated(obj: Any) -> Iterable[tuple[str, Any]]:
     members = getmembers_static(obj)
     annotations = get_annotations(obj)
     for annotation_name, annotation in annotations.items():
-        if get_origin(annotation) is Annotated:
-            args = get_args(annotation)
-            # Search through all metadata items (args[1:]) for a DI marker
-            for arg in args[1:]:
-                if _is_marker(arg):
-                    members.append((annotation_name, arg))
-                    break
+        if marker := _marker_from_annotated(annotation):
+            members.append((annotation_name, marker))
     return members
 
 

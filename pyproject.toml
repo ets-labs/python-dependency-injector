@@ -52,7 +52,7 @@ classifiers = [
 ]
 dynamic = ["version"]
 dependencies = [
-    # typing.TypeVar default since v3.13
+    # typing.TypeVar and typing.TypeIs available since v3.13
     "typing-extensions; python_version<'3.13'",
 ]
 
