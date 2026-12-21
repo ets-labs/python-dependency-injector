@@ -50,11 +50,11 @@ class Dispatcher:
     @staticmethod
     async def _run_monitor(monitor: Monitor) -> None:
         def _until_next(last: float) -> float:
-            time_took = time.time() - last
+            time_took = time.monotonic() - last
             return monitor.check_every - time_took
 
         while True:
-            time_start = time.time()
+            time_start = time.monotonic()
 
             try:
                 await monitor.check()
