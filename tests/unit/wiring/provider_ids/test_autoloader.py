@@ -3,12 +3,15 @@
 import contextlib
 import importlib
 
-from dependency_injector.wiring import register_loader_containers, unregister_loader_containers
-from pytest import fixture
-
+from pytest import fixture, mark
 from samples.wiring import module
-from samples.wiring.service import Service
 from samples.wiring.container import Container
+from samples.wiring.service import Service
+
+from dependency_injector.wiring import (
+    register_loader_containers,
+    unregister_loader_containers,
+)
 
 
 @fixture
@@ -31,6 +34,7 @@ def test_register_container(container: Container) -> None:
     assert isinstance(service, Service)
 
 
+@mark.filterwarnings("ignore::DeprecationWarning")
 def test_numpy_scipy_and_builtins_dont_break_wiring(container: Container) -> None:
     register_loader_containers(container)
     importlib.reload(module)

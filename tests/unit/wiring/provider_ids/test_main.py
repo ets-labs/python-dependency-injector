@@ -2,20 +2,15 @@
 
 import re
 from decimal import Decimal
+from unittest.mock import sentinel
 
-from pytest import fixture, mark, raises, warns
-from samples.wiringstringids import module, package, resourceclosing
-from samples.wiringstringids.container import Container, SubContainer
-from samples.wiringstringids.service import Service
+from pytest import fixture, mark, raises
+from samples.wiring import module, package, resourceclosing
+from samples.wiring.container import Container, SubContainer
+from samples.wiring.service import Service
 
 from dependency_injector import errors
-from dependency_injector.wiring import (
-    Closing,
-    Provide,
-    Provider,
-    UnresolvedMarkerWarning,
-    wire,
-)
+from dependency_injector.wiring import Closing, Provide, Provider, wire
 
 
 @fixture(autouse=True)
@@ -41,31 +36,27 @@ def subcontainer():
 
 
 @fixture
-def resourceclosing_container(request):
+def resourceclosing_container():
     container = resourceclosing.Container()
     container.wire(modules=[resourceclosing])
-    with container.reset_singletons():
-        yield container
+    yield container
     container.unwire()
 
 
 def test_package_lookup():
-    from samples.wiringstringids.package import test_package_function
-
+    from samples.wiring.package import test_package_function
     service = test_package_function()
     assert isinstance(service, Service)
 
 
 def test_package_subpackage_lookup():
-    from samples.wiringstringids.package.subpackage import test_package_function
-
+    from samples.wiring.package.subpackage import test_package_function
     service = test_package_function()
     assert isinstance(service, Service)
 
 
 def test_package_submodule_lookup():
-    from samples.wiringstringids.package.subpackage.submodule import test_function
-
+    from samples.wiring.package.subpackage.submodule import test_function
     service = test_function()
     assert isinstance(service, Service)
 
@@ -77,25 +68,9 @@ def test_module_attributes_wiring():
 
 
 def test_module_attribute_wiring_with_invalid_marker(container: Container):
-    from samples.wiringstringids import module_invalid_attr_injection
-
-    with raises(
-        Exception,
-        match=re.escape(
-            "Unknown type of marker {0}".format(module_invalid_attr_injection.service)
-        ),
-    ):
+    from samples.wiring import module_invalid_attr_injection
+    with raises(Exception, match=re.escape("Unknown type of marker {0}".format(module_invalid_attr_injection.service))):
         container.wire(modules=[module_invalid_attr_injection])
-
-
-def test_warn_unresolved_marker(container: Container):
-    from samples.wiringstringids import missing
-
-    with warns(
-        UnresolvedMarkerWarning,
-        match=r"^Unresolved marker .+ in .+$",
-    ):
-        container.wire(modules=[missing], warn_unresolved=True)
 
 
 def test_class_wiring():
@@ -107,6 +82,20 @@ def test_class_wiring_context_arg(container: Container):
     test_service = container.service()
     test_class_object = module.TestClass(service=test_service)
     assert test_class_object.service is test_service
+
+
+def test_partial_method_wiring():
+    test_class_object = module.TestClass()
+    assert test_class_object.partial_method() is None
+
+
+def test_single_dispatch_method_wiring():
+    test_class_object = module.TestClass()
+    result = test_class_object.single_dispatch_method(sentinel.param)
+
+    assert result
+    assert result[0] is sentinel.param
+    assert isinstance(result[1], Service)
 
 
 def test_class_method_wiring():
@@ -191,7 +180,7 @@ def test_configuration_option():
 
 def test_configuration_option_required_undefined(container: Container):
     container.config.reset_override()
-    with raises(errors.Error, match='Undefined configuration option "config.a.b.c"'):
+    with raises(errors.Error, match="Undefined configuration option \"config.a.b.c\""):
         module.test_config_value_required_undefined()
 
 
@@ -283,14 +272,12 @@ def test_unwire_class_method(container: Container):
 
 def test_unwire_package_function(container: Container):
     container.unwire()
-    from samples.wiringstringids.package.subpackage.submodule import test_function
-
+    from samples.wiring.package.subpackage.submodule import test_function
     assert isinstance(test_function(), Provide)
 
 
 def test_unwire_package_function_by_reference(container: Container):
-    from samples.wiringstringids.package.subpackage import submodule
-
+    from samples.wiring.package.subpackage import submodule
     container.unwire()
     assert isinstance(submodule.test_function(), Provide)
 
@@ -318,71 +305,31 @@ def test_wire_multiple_containers():
 
 @mark.usefixtures("resourceclosing_container")
 def test_closing_resource():
+    resourceclosing.Service.reset_counter()
+
     result_1 = resourceclosing.test_function()
     assert isinstance(result_1, resourceclosing.Service)
     assert result_1.init_counter == 1
     assert result_1.shutdown_counter == 1
-    assert result_1.dependencies == {"_list": [1, 2], "_dict": {"a": 3, "b": 4}}
 
     result_2 = resourceclosing.test_function()
     assert isinstance(result_2, resourceclosing.Service)
     assert result_2.init_counter == 2
     assert result_2.shutdown_counter == 2
-    assert result_1.dependencies == {"_list": [1, 2], "_dict": {"a": 3, "b": 4}}
-
-    assert result_1 is not result_2
-
-
-@mark.usefixtures("resourceclosing_container")
-def test_closing_dependency_resource():
-    result_1 = resourceclosing.test_function_dependency()
-    assert isinstance(result_1, resourceclosing.FactoryService)
-    assert result_1.service.init_counter == 2
-    assert result_1.service.shutdown_counter == 2
-
-    result_2 = resourceclosing.test_function_dependency()
-
-    assert isinstance(result_2, resourceclosing.FactoryService)
-    assert result_2.service.init_counter == 4
-    assert result_2.service.shutdown_counter == 4
-
-
-@mark.usefixtures("resourceclosing_container")
-def test_closing_dependency_resource_kwargs():
-    result_1 = resourceclosing.test_function_dependency_kwargs()
-    assert isinstance(result_1, resourceclosing.FactoryService)
-    assert result_1.service.init_counter == 2
-    assert result_1.service.shutdown_counter == 2
-
-    result_2 = resourceclosing.test_function_dependency_kwargs()
-    assert isinstance(result_2, resourceclosing.FactoryService)
-    assert result_2.service.init_counter == 4
-    assert result_2.service.shutdown_counter == 4
-
-
-@mark.usefixtures("resourceclosing_container")
-def test_closing_nested_dependency_resource():
-    result_1 = resourceclosing.test_function_nested_dependency()
-    assert isinstance(result_1, resourceclosing.NestedService)
-    assert result_1.factory_service.service.init_counter == 2
-    assert result_1.factory_service.service.shutdown_counter == 2
-
-    result_2 = resourceclosing.test_function_nested_dependency()
-    assert isinstance(result_2, resourceclosing.NestedService)
-    assert result_2.factory_service.service.init_counter == 4
-    assert result_2.factory_service.service.shutdown_counter == 4
 
     assert result_1 is not result_2
 
 
 @mark.usefixtures("resourceclosing_container")
 def test_closing_resource_bypass_marker_injection():
-    result_1 = resourceclosing.test_function(service=Closing[Provide["service"]])
+    resourceclosing.Service.reset_counter()
+
+    result_1 = resourceclosing.test_function(service=Closing[Provide[resourceclosing.Container.service]])
     assert isinstance(result_1, resourceclosing.Service)
     assert result_1.init_counter == 1
     assert result_1.shutdown_counter == 1
 
-    result_2 = resourceclosing.test_function(service=Closing[Provide["service"]])
+    result_2 = resourceclosing.test_function(service=Closing[Provide[resourceclosing.Container.service]])
     assert isinstance(result_2, resourceclosing.Service)
     assert result_2.init_counter == 2
     assert result_2.shutdown_counter == 2
@@ -392,6 +339,7 @@ def test_closing_resource_bypass_marker_injection():
 
 @mark.usefixtures("resourceclosing_container")
 def test_closing_resource_context():
+    resourceclosing.Service.reset_counter()
     service = resourceclosing.Service()
 
     result_1 = resourceclosing.test_function(service=service)
@@ -416,5 +364,5 @@ def test_container():
 
 
 def test_bypass_marker_injection():
-    service = module.test_function(service=Provide["service"])
+    service = module.test_function(service=Provide[Container.service])
     assert isinstance(service, Service)

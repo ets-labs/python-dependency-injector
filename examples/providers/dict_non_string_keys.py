@@ -1,7 +1,6 @@
 """`Dict` provider with non-string keys example."""
 
 import dataclasses
-from typing import Dict
 
 from dependency_injector import containers, providers
 
@@ -32,7 +31,7 @@ class HandlerB(Handler):
 
 @dataclasses.dataclass
 class Dispatcher:
-    command_handlers: Dict[Command, Handler]
+    command_handlers: dict[Command, Handler]
 
 
 class Container(containers.DeclarativeContainer):

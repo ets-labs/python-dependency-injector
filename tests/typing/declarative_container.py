@@ -1,5 +1,4 @@
-from typing import Any, Dict
-from typing_extensions import assert_type
+from typing import Any, assert_type
 
 from dependency_injector import containers, providers
 
@@ -50,7 +49,7 @@ class Container5(containers.DeclarativeContainer):
 
 
 dependencies = Container5.dependencies
-assert_type(dependencies, Dict[str, providers.Provider[Any]])
+assert_type(dependencies, dict[str, providers.Provider[Any]])
 
 
 # Test 6: to check base class

@@ -1,5 +1,5 @@
 import sys
-from typing import Any, Dict, NoReturn
+from typing import Any, NoReturn
 
 from pytest import raises
 
@@ -13,7 +13,7 @@ from dependency_injector.providers import (
 
 
 class NonCopiable:
-    def __deepcopy__(self, memo: Dict[int, Any]) -> NoReturn:
+    def __deepcopy__(self, memo: dict[int, Any]) -> NoReturn:
         raise NotImplementedError
 
 
@@ -25,7 +25,7 @@ def test_deepcopy_streams_not_copied() -> None:
 def test_deepcopy_args() -> None:
     provider = Provider[None]()
     copiable = NonCopiable()
-    memo: Dict[int, Any] = {id(copiable): copiable}
+    memo: dict[int, Any] = {id(copiable): copiable}
 
     assert deepcopy_args(provider, (1, copiable), memo) == (1, copiable)
 
@@ -33,7 +33,7 @@ def test_deepcopy_args() -> None:
 def test_deepcopy_args_non_copiable() -> None:
     provider = Provider[None]()
     copiable = NonCopiable()
-    memo: Dict[int, Any] = {id(copiable): copiable}
+    memo: dict[int, Any] = {id(copiable): copiable}
 
     with raises(
         NonCopyableArgumentError,
@@ -45,7 +45,7 @@ def test_deepcopy_args_non_copiable() -> None:
 def test_deepcopy_kwargs() -> None:
     provider = Provider[None]()
     copiable = NonCopiable()
-    memo: Dict[int, Any] = {id(copiable): copiable}
+    memo: dict[int, Any] = {id(copiable): copiable}
 
     assert deepcopy_kwargs(provider, {"x": 1, "y": copiable}, memo) == {
         "x": 1,
@@ -56,7 +56,7 @@ def test_deepcopy_kwargs() -> None:
 def test_deepcopy_kwargs_non_copiable() -> None:
     provider = Provider[None]()
     copiable = NonCopiable()
-    memo: Dict[int, Any] = {id(copiable): copiable}
+    memo: dict[int, Any] = {id(copiable): copiable}
 
     with raises(
         NonCopyableArgumentError,

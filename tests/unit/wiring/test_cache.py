@@ -1,6 +1,6 @@
 """Tests for string module and package names."""
 
-from typing import Iterator, Optional
+from typing import Iterator
 
 from pytest import fixture, mark
 from samples.wiring.container import Container
@@ -26,7 +26,7 @@ def container() -> Iterator[Container]:
 )
 def test_fetch_reference_injections_cache(
     container: Container,
-    arg_value: Optional[bool],
+    arg_value: bool | None,
     wc_value: bool,
     empty_cache: bool,
 ) -> None:

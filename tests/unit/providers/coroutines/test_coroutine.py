@@ -1,8 +1,9 @@
 """Coroutine provider tests."""
 import sys
 
-from dependency_injector import providers, errors
 from pytest import mark, raises
+
+from dependency_injector import errors, providers
 
 from .common import example
 
@@ -212,6 +213,7 @@ def test_repr():
 
 
 @mark.skipif(sys.version_info > (3, 15), reason="requires Python<3.16")
+@mark.filterwarnings("ignore::DeprecationWarning")
 def test_asyncio_iscoroutinefunction() -> None:
     from asyncio.coroutines import iscoroutinefunction
 

@@ -1,5 +1,4 @@
-from typing import Any, List, Tuple
-from typing_extensions import assert_type
+from typing import Any, assert_type
 
 from dependency_injector import providers
 
@@ -9,7 +8,7 @@ provider1 = providers.List(
     providers.Factory(object),
 )
 var1 = provider1()
-assert_type(var1, List[Any])
+assert_type(var1, list[Any])
 
 
 # Test 2: to check the .args attributes
@@ -18,7 +17,7 @@ provider2 = providers.List(
     providers.Factory(object),
 )
 args2 = provider2.args
-assert_type(args2, Tuple[Any])
+assert_type(args2, tuple[Any])
 
 # Test 3: to check the provided instance interface
 provider3 = providers.List(
@@ -46,4 +45,4 @@ provider4 = providers.List(
 async def _async4() -> None:
     var1 = await provider4()  # type: ignore
     var2 = await provider4.async_()
-    assert_type(var2, List[Any])
+    assert_type(var2, list[Any])

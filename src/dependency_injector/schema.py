@@ -2,13 +2,13 @@
 
 import builtins
 from importlib import import_module
-from typing import Dict, Any, Type, Optional
+from typing import Any
 
 from . import containers, providers
 
 
-ContainerSchema = Dict[Any, Any]
-ProviderSchema = Dict[Any, Any]
+ContainerSchema = dict[Any, Any]
+ProviderSchema = dict[Any, Any]
 
 
 class SchemaProcessorV1:
@@ -29,7 +29,7 @@ class SchemaProcessorV1:
     def _create_providers(
         self,
         provider_schema: ProviderSchema,
-        container: Optional[containers.Container] = None,
+        container: containers.Container | None = None,
     ) -> None:
         if container is None:
             container = self._container
@@ -59,7 +59,7 @@ class SchemaProcessorV1:
     def _setup_injections(  # noqa: C901
         self,
         provider_schema: ProviderSchema,
-        container: Optional[containers.Container] = None,
+        container: containers.Container | None = None,
     ) -> None:
         if container is None:
             container = self._container
@@ -162,7 +162,7 @@ class SchemaProcessorV1:
             if isinstance(provider, providers.Container):
                 self._setup_injections(provider_schema=data, container=provider)
 
-    def _resolve_provider(self, name: str) -> Optional[providers.Provider]:
+    def _resolve_provider(self, name: str) -> providers.Provider | None:
         segments = name.split(".")
         try:
             provider = getattr(self._container, segments[0])
@@ -188,14 +188,14 @@ class SchemaProcessorV1:
         return provider
 
 
-def build_schema(schema: ContainerSchema) -> Dict[str, providers.Provider]:
+def build_schema(schema: ContainerSchema) -> dict[str, providers.Provider]:
     """Build provider schema."""
     schema_processor = SchemaProcessorV1(schema)
     schema_processor.process()
     return schema_processor.get_providers()
 
 
-def _get_provider_cls(provider_cls_name: str) -> Type[providers.Provider]:
+def _get_provider_cls(provider_cls_name: str) -> type[providers.Provider]:
     std_provider_type = _fetch_provider_cls_from_std(provider_cls_name)
     if std_provider_type:
         return std_provider_type
@@ -209,11 +209,11 @@ def _get_provider_cls(provider_cls_name: str) -> Type[providers.Provider]:
 
 def _fetch_provider_cls_from_std(
     provider_cls_name: str,
-) -> Optional[Type[providers.Provider]]:
+) -> type[providers.Provider] | None:
     return getattr(providers, provider_cls_name, None)
 
 
-def _import_provider_cls(provider_cls_name: str) -> Optional[Type[providers.Provider]]:
+def _import_provider_cls(provider_cls_name: str) -> type[providers.Provider] | None:
     try:
         cls = _import_string(provider_cls_name)
     except (ImportError, ValueError) as exception:
@@ -230,7 +230,7 @@ def _import_provider_cls(provider_cls_name: str) -> Optional[Type[providers.Prov
         return cls
 
 
-def _import_string(string_name: str) -> Optional[object]:
+def _import_string(string_name: str) -> object | None:
     segments = string_name.split(".")
 
     if len(segments) == 1:

@@ -1,7 +1,5 @@
 """Views module."""
 
-from typing import List
-
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from dependency_injector.wiring import inject, Provide
@@ -16,7 +14,7 @@ def index(
         search_service: SearchService = Provide[Container.search_service],
         default_query: str = Provide[Container.config.DEFAULT_QUERY],
         default_limit: int = Provide[Container.config.DEFAULT_LIMIT.as_int()],
-        limit_options: List[int] = Provide[Container.config.LIMIT_OPTIONS],
+        limit_options: list[int] = Provide[Container.config.LIMIT_OPTIONS],
 ) -> HttpResponse:
     query = request.GET.get("query", default_query)
     limit = int(request.GET.get("limit", default_limit))

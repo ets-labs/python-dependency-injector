@@ -1,5 +1,6 @@
+from typing import assert_type
+
 from dependency_injector import providers
-from typing_extensions import assert_type
 
 
 class Animal: ...

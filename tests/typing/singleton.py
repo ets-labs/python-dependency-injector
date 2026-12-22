@@ -1,5 +1,4 @@
-from typing import Any, Callable, Dict, Optional, Tuple, Type
-from typing_extensions import assert_type
+from typing import Any, Callable, assert_type
 
 from dependency_injector import providers
 
@@ -37,9 +36,9 @@ provider4 = providers.Singleton(Animal)
 args4 = provider4.args
 kwargs4 = provider4.kwargs
 attributes4 = provider4.attributes
-assert_type(args4, Tuple[Any])
-assert_type(kwargs4, Dict[str, Any])
-assert_type(attributes4, Dict[str, Any])
+assert_type(args4, tuple[Any])
+assert_type(kwargs4, dict[str, Any])
+assert_type(attributes4, dict[str, Any])
 
 # Test 5: to check the provided instance interface
 provider5 = providers.Singleton(Animal)
@@ -104,16 +103,16 @@ provided_cls14 = provider14.cls
 assert issubclass(provided_cls14, Cat)
 provided_provides14 = provider14.provides
 assert provided_provides14 is not None and provided_provides14() == Cat()
-assert_type(provided_cls14, Type[Cat])
+assert_type(provided_cls14, type[Cat])
 assert_type(provided_provides14, Callable[..., Cat])
 
 # Test 15: to check class from .provides with explicit typevar
 provider15 = providers.Singleton[Animal](Cat)
-provided_cls15: Type[Animal] = provider15.cls
+provided_cls15: type[Animal] = provider15.cls
 assert issubclass(provided_cls15, Animal)
-provided_provides15: Optional[Callable[..., Animal]] = provider15.provides
+provided_provides15: Callable[..., Animal] | None = provider15.provides
 assert provided_provides15 is not None and provided_provides15() == Cat()
-assert_type(provided_cls15, Type[Animal])
+assert_type(provided_cls15, type[Animal])
 assert_type(provided_provides15, Callable[..., Animal])
 
 # Test 16: to check string imports

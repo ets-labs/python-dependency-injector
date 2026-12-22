@@ -1,5 +1,4 @@
-from typing import Optional, Any
-from typing_extensions import assert_type
+from typing import Any, assert_type
 
 from dependency_injector import providers
 
@@ -35,4 +34,4 @@ async def _async3() -> None:
 # Test 4: to check class type from provider
 provider4 = providers.Object(int("1"))
 provided_provides4 = provider4.provides
-assert_type(provided_provides4, Optional[int])
+assert_type(provided_provides4, int | None)

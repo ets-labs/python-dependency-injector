@@ -1,5 +1,4 @@
-from typing import Any, Callable, Dict, Tuple, Type
-from typing_extensions import assert_type
+from typing import Any, Callable, assert_type
 
 from dependency_injector import providers
 
@@ -37,9 +36,9 @@ provider4 = providers.Factory(Animal)
 args4 = provider4.args
 kwargs4 = provider4.kwargs
 attributes4 = provider4.attributes
-assert_type(args4, Tuple[Any])
-assert_type(kwargs4, Dict[str, Any])
-assert_type(attributes4, Dict[str, Any])
+assert_type(args4, tuple[Any])
+assert_type(kwargs4, dict[str, Any])
+assert_type(attributes4, dict[str, Any])
 
 # Test 5: to check the provided instance interface
 provider5 = providers.Factory(Animal)
@@ -125,7 +124,7 @@ provided_cls12 = provider12.cls
 assert issubclass(provided_cls12, Animal)
 provided_provides12 = provider12.provides
 assert provided_provides12 is not None and provided_provides12() == Cat()
-assert_type(provided_cls12, Type[Cat])
+assert_type(provided_cls12, type[Cat])
 assert_type(provided_provides12, Callable[..., Cat])
 
 
@@ -135,7 +134,7 @@ provided_cls13 = provider13.cls
 assert issubclass(provided_cls13, Animal)
 provided_provides13 = provider13.provides
 assert provided_provides13 is not None and provided_provides13() == Cat()
-assert_type(provided_cls13, Type[Animal])
+assert_type(provided_cls13, type[Animal])
 assert_type(provided_provides13, Callable[..., Animal])
 
 # Test 14: to check string imports

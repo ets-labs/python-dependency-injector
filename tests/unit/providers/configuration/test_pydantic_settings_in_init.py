@@ -1,19 +1,7 @@
 """Configuration.from_pydantic() tests."""
 
 from pydantic import BaseModel
-
-try:
-    from pydantic_settings import (
-        BaseSettings,  # type: ignore[import-not-found,unused-ignore]
-    )
-except ImportError:
-    try:
-        from pydantic import BaseSettings  # type: ignore[no-redef,unused-ignore]
-    except ImportError:
-
-        class BaseSettings:  # type: ignore[no-redef]
-            """No-op fallback"""
-
+from pydantic_settings import BaseSettings
 
 from pytest import fixture, mark, raises
 

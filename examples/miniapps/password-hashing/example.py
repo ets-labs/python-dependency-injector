@@ -1,6 +1,6 @@
 """Password hashing example."""
 
-from typing import Callable, Dict
+from typing import Callable
 
 import passlib.hash
 
@@ -12,7 +12,7 @@ class UserService:
     def __init__(self, password_hasher: Callable[[str], str]) -> None:
         self._password_hasher = password_hasher
 
-    def create_user(self, name: str, password: str) -> Dict[str, str]:
+    def create_user(self, name: str, password: str) -> dict[str, str]:
         hashed_password = self._password_hasher(password)
         return {
             "name": name,

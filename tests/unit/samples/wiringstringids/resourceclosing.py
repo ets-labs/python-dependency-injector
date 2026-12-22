@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from dependency_injector import containers, providers
 from dependency_injector.wiring import Closing, Provide, inject
@@ -21,7 +21,7 @@ class Counter:
 
 
 class Service:
-    def __init__(self, counter: Optional[Counter] = None, **dependencies: Any) -> None:
+    def __init__(self, counter: Counter | None = None, **dependencies: Any) -> None:
         self.counter = counter or Counter()
         self.dependencies = dependencies
 
@@ -51,7 +51,7 @@ class NestedService:
         self.factory_service = factory_service
 
 
-def init_service(counter: Counter, _list: List[int], _dict: Dict[str, int]):
+def init_service(counter: Counter, _list: list[int], _dict: dict[str, int]):
     service = Service(counter, _list=_list, _dict=_dict)
     service.init()
     yield service

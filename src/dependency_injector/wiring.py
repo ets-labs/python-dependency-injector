@@ -1,13 +1,23 @@
 """Wiring module."""
 
 import importlib.machinery
+import re
 import sys
+from abc import ABCMeta, abstractmethod
 from contextlib import suppress
-from functools import wraps
+from functools import (
+    cache,
+    partial,
+    partialmethod,
+    singledispatch,
+    singledispatchmethod,
+    wraps,
+)
 from importlib import import_module, invalidate_caches as invalidate_import_caches
+from importlib.abc import PathEntryFinder
 from inspect import (
     Parameter,
-    getmembers,
+    getmembers_static,
     isasyncgenfunction,
     isbuiltin,
     isclass,
@@ -17,97 +27,89 @@ from inspect import (
     signature as inspect_signature,
 )
 from pkgutil import walk_packages
-from types import ModuleType
+from sys import stdlib_module_names
+from types import GenericAlias, MethodType, ModuleType
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     AsyncIterator,
     Callable,
-    Dict,
     Iterable,
     Iterator,
-    List,
     Optional,
     Protocol,
-    Set,
-    Tuple,
-    Type,
+    Self,
     TypeVar,
     Union,
+    assert_never,
     cast,
+    get_args,
+    get_origin,
 )
 from warnings import warn
 
-try:
-    from typing import Self, assert_never
+try:  # python>=3.13
+    from typing import TypeIs
 except ImportError:
-    from typing_extensions import Self, assert_never
-
-try:
-    from functools import cache
-except ImportError:
-    from functools import lru_cache
-
-    cache = lru_cache(maxsize=None)
-
-# Hotfix, see: https://github.com/ets-labs/python-dependency-injector/issues/362
-if sys.version_info >= (3, 9):
-    from types import GenericAlias
-else:
-    GenericAlias = None
-
-if sys.version_info >= (3, 9):
-    from typing import Annotated, get_args, get_origin
-else:
-    try:
-        from typing_extensions import Annotated, get_args, get_origin
-    except ImportError:
-        Annotated = object()
-
-        # For preventing NameError. Never executes
-        def get_args(hint):
-            return ()
-
-        def get_origin(tp):
-            return None
+    from typing_extensions import TypeIs
 
 
-MARKER_EXTRACTORS: List[Callable[[Any], Any]] = []
-INSPECT_EXCLUSION_FILTERS: List[Callable[[Any], bool]] = [isbuiltin]
+INSPECT_EXCLUSION_FILTERS: list[Callable[[Any], bool]] = [isbuiltin]
+
+
+def extract_marker(value: Any) -> Optional["_Marker"]:
+    """Extract :class:`_Marker` from arbitrary object or return ``None``."""
+    if _is_marker(marker := _extract_marker(value)):
+        return marker
+    return None
+
+
+@singledispatch
+def _extract_marker(param: object) -> Any:
+    return param
+
 
 with suppress(ImportError):
     from fastapi.params import Depends as FastAPIDepends
 
-    def extract_marker_from_fastapi(param: Any) -> Any:
-        if isinstance(param, FastAPIDepends):
-            return param.dependency
-        return None
+    @_extract_marker.register
+    def _(param: FastAPIDepends) -> Any:
+        return param.dependency
 
-    MARKER_EXTRACTORS.append(extract_marker_from_fastapi)
 
 with suppress(ImportError):  # fast_depends >=3.0.0
     from fast_depends.dependencies.model import (  # type: ignore[attr-defined]
         Dependant as FastDependant,
     )
 
-    def extract_marker_from_dependant_fast_depends(param: Any) -> Any:
-        if isinstance(param, FastDependant):
-            return param.dependency
-        return None
+    @_extract_marker.register
+    def _(param: FastDependant) -> Any:
+        return param.dependency
 
-    MARKER_EXTRACTORS.append(extract_marker_from_dependant_fast_depends)
 
 with suppress(ImportError):  # fast_depends <3.0.0
     from fast_depends.dependencies import (  # type: ignore[attr-defined]
         Depends as FastDepends,
     )
 
-    def extract_marker_from_fast_depends(param: Any) -> Any:
-        if isinstance(param, FastDepends):
-            return param.dependency
-        return None
+    @_extract_marker.register
+    def _(param: FastDepends) -> Any:
+        return param.dependency
 
-    MARKER_EXTRACTORS.append(extract_marker_from_fast_depends)
+
+@cache
+def is_stdlib_module(name: str) -> bool:
+    return name.split(".", 1)[0] in stdlib_module_names
+
+
+def is_stdlib_obj(obj: Any) -> bool:
+    if name := getattr(obj, "__module__", None):
+        return is_stdlib_module(name)
+    return False
+
+
+INSPECT_EXCLUSION_FILTERS.append(is_stdlib_obj)
 
 
 with suppress(ImportError):
@@ -128,6 +130,15 @@ with suppress(ImportError):
     INSPECT_EXCLUSION_FILTERS.append(is_werkzeug_local_proxy)
 
 
+try:  # python>=3.14
+    from annotationlib import Format, get_annotations
+except ImportError:
+    from inspect import get_annotations
+else:
+    get_annotations = partial(get_annotations, format=Format.FORWARDREF)  # type: ignore[assignment]
+    inspect_signature = partial(inspect_signature, annotation_format=Format.FORWARDREF)  # type: ignore[assignment]
+
+
 def _is_cyfunction(obj: Any) -> bool:
     """Return True for Cython-compiled functions/methods (non-fused)."""
     return type(obj).__name__ == "cython_function_or_method"
@@ -136,6 +147,19 @@ def _is_cyfunction(obj: Any) -> bool:
 def _is_function_like(obj: Any) -> bool:
     """Return True for pure-Python functions and Cython-compiled functions."""
     return isfunction(obj) or _is_cyfunction(obj)
+
+
+def _is_method_wrapping_descriptor(obj: Any) -> bool:
+    return isinstance(
+        obj,
+        (
+            classmethod,
+            staticmethod,
+            partialmethod,
+            singledispatchmethod,
+            MethodType,
+        ),
+    )
 
 
 from . import providers  # noqa: E402
@@ -180,8 +204,8 @@ class UnresolvedMarkerWarning(DIWiringWarning):
 class PatchedRegistry:
 
     def __init__(self) -> None:
-        self._callables: Dict[Callable[..., Any], "PatchedCallable"] = {}
-        self._attributes: Set[PatchedAttribute] = set()
+        self._callables: dict[Callable[..., Any], "PatchedCallable"] = {}
+        self._attributes: set[PatchedAttribute] = set()
 
     def register_callable(self, patched: "PatchedCallable") -> None:
         self._callables[patched.patched] = patched
@@ -194,7 +218,7 @@ class PatchedRegistry:
                 continue
             yield patched_callable.patched
 
-    def get_callable(self, fn: Callable[..., Any]) -> "PatchedCallable":
+    def get_callable(self, fn: Callable[..., Any]) -> Optional["PatchedCallable"]:
         return self._callables.get(fn)
 
     def has_callable(self, fn: Callable[..., Any]) -> bool:
@@ -233,21 +257,21 @@ class PatchedCallable:
         self,
         patched: Optional[Callable[..., Any]] = None,
         original: Optional[Callable[..., Any]] = None,
-        reference_injections: Optional[Dict[Any, Any]] = None,
-        reference_closing: Optional[Dict[Any, Any]] = None,
+        reference_injections: Optional[dict[Any, Any]] = None,
+        reference_closing: Optional[dict[Any, Any]] = None,
     ) -> None:
         self.patched = patched
         self.original = original
 
         if reference_injections is None:
             reference_injections = {}
-        self.reference_injections: Dict[Any, Any] = reference_injections.copy()
-        self.injections: Dict[Any, Any] = {}
+        self.reference_injections: dict[Any, Any] = reference_injections.copy()
+        self.injections: dict[Any, Any] = {}
 
         if reference_closing is None:
             reference_closing = {}
-        self.reference_closing: Dict[Any, Any] = reference_closing.copy()
-        self.closing: Dict[Any, Any] = {}
+        self.reference_closing: dict[Any, Any] = reference_closing.copy()
+        self.closing: dict[Any, Any] = {}
 
     def is_in_module(self, module: ModuleType) -> bool:
         if self.patched is None:
@@ -353,7 +377,7 @@ class ProvidersMap:
         self,
         original: providers.Provider,
     ) -> Optional[providers.Provider]:
-        modifiers = []
+        modifiers: list[Any] = []
         while isinstance(
             original,
             (
@@ -434,7 +458,7 @@ class ProvidersMap:
         cls,
         current_container: Container,
         original_container: Container,
-    ) -> Dict[providers.Provider, providers.Provider]:
+    ) -> dict[providers.Provider, providers.Provider]:
         current_providers = current_container.providers
         current_providers["__self__"] = current_container.__self__
 
@@ -465,6 +489,23 @@ def is_excluded_from_inspect(obj: Any) -> bool:
     return False
 
 
+WIRABLE_DUNDER_METHODS = {
+    "__attrs_post_init__",
+    "__attrs_pre_init__",
+    "__call__",
+    "__init__",
+    "__post_init__",
+}
+
+
+def _is_dunder(name: str) -> bool:
+    return name.startswith("__") and name.endswith("__")
+
+
+def _is_wirable_method(name: str) -> bool:
+    return not _is_dunder(name) or name in WIRABLE_DUNDER_METHODS
+
+
 def wire(  # noqa: C901
     container: Container,
     *,
@@ -475,6 +516,7 @@ def wire(  # noqa: C901
 ) -> None:
     """Wire container providers with provided packages and modules."""
     modules = [*modules] if modules else []
+    visited = set()
 
     if packages:
         for package in packages:
@@ -484,7 +526,7 @@ def wire(  # noqa: C901
 
     for module in modules:
         for member_name, member in _get_members_and_annotated(module):
-            if is_excluded_from_inspect(member):
+            if _is_dunder(member_name) or is_excluded_from_inspect(member):
                 continue
 
             if _is_marker(member):
@@ -506,6 +548,11 @@ def wire(  # noqa: C901
                     warn_unresolved_stacklevel=1,
                 )
             elif isclass(member):
+                if (id_ := id(member)) in visited:
+                    continue
+                else:
+                    visited.add(id_)
+
                 cls = member
                 try:
                     cls_members = _get_members_and_annotated(cls)
@@ -514,6 +561,9 @@ def wire(  # noqa: C901
                     continue
                 else:
                     for cls_member_name, cls_member in cls_members:
+                        if not _is_wirable_method(cls_member_name):
+                            continue
+
                         if _is_marker(cls_member):
                             _patch_attribute(
                                 cls,
@@ -523,7 +573,7 @@ def wire(  # noqa: C901
                                 warn_unresolved=warn_unresolved,
                                 warn_unresolved_stacklevel=1,
                             )
-                        elif _is_method(cls_member):
+                        elif _is_method_like_static(cls_member):
                             _patch_method(
                                 cls,
                                 cls_member_name,
@@ -558,12 +608,14 @@ def unwire(  # noqa: C901
             modules.extend(_fetch_modules(package))
 
     for module in modules:
-        for name, member in getmembers(module):
+        for name, member in getmembers_static(module):
             if _is_function_like(member):
-                _unpatch(module, name, member)
+                _unpatch(name, member)
             elif isclass(member):
-                for method_name, method in getmembers(member, _is_function_like):
-                    _unpatch(member, method_name, method)
+                for method_name, method in getmembers_static(
+                    member, _is_method_like_static
+                ):
+                    _unpatch(method_name, method)
 
         for patched in _patched_registry.get_callables_from_module(module):
             _unbind_injections(patched)
@@ -609,41 +661,67 @@ def _patch_fn(
     setattr(module, name, fn)
 
 
+@singledispatch
+def unwrap_descriptor(fn: object) -> tuple[object, Callable[[Any], Any]] | None:
+    return None
+
+
+@unwrap_descriptor.register
+def _(fn: classmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.__func__, classmethod
+
+
+@unwrap_descriptor.register
+def _(fn: staticmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.__func__, staticmethod
+
+
+@unwrap_descriptor.register
+def _(fn: singledispatchmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.func, singledispatchmethod
+
+
+@unwrap_descriptor.register
+def _(fn: partialmethod) -> tuple[object, Callable[[Any], Any]]:
+    return fn.func, lambda f: partialmethod(f, *fn.args, **fn.keywords)
+
+
+@unwrap_descriptor.register
+def _(fn: MethodType) -> tuple[object, Callable[[Any], Any]]:
+    return fn.__func__, lambda f: MethodType(f, fn.__self__)
+
+
+def _unwrap_method(
+    fn: object,
+) -> tuple[Optional[Callable[..., Any]], list[Callable[[Any], Any]]]:
+    stack: list[Callable[[Any], Any]] = []
+
+    while (layer := unwrap_descriptor(fn)) is not None:
+        fn, wrapper = layer
+        stack.append(wrapper)
+
+    return fn if callable(fn) else None, stack
+
+
 def _patch_method(
-    cls: Type,
+    cls: type,
     name: str,
     method: Callable[..., Any],
     providers_map: ProvidersMap,
     warn_unresolved: bool = False,
     warn_unresolved_stacklevel: int = 0,
 ) -> None:
-    if (
-        hasattr(cls, "__dict__")
-        and name in cls.__dict__
-        and isinstance(cls.__dict__[name], (classmethod, staticmethod))
-    ):
-        method = cls.__dict__[name]
-        fn = method.__func__
-        if not callable(fn):
-            # The wrapped object is another descriptor, e.g.
-            # ``functools.singledispatchmethod``, there is nothing to inject.
-            # See: https://github.com/ets-labs/python-dependency-injector/issues/950
-            return
-    else:
-        # For inherited methods, check if the underlying function is already
-        # patched on a parent class. If so, skip to preserve the classmethod
-        # descriptor protocol (cls binding) for subclasses.
-        # See: https://github.com/ets-labs/python-dependency-injector/issues/947
-        underlying = getattr(method, "__func__", None)
-        if underlying is not None and _is_patched(underlying):
-            return
-        fn = method
+    fn, packs = _unwrap_method(method)
 
-    if not _is_patched(fn):
-        reference_injections, reference_closing = _fetch_reference_injections(fn)
-        if not reference_injections:
-            return
-        fn = _get_patched(fn, reference_injections, reference_closing)
+    if fn is None or _is_patched(fn):
+        return
+
+    reference_injections, reference_closing = _fetch_reference_injections(fn)
+
+    if not reference_injections:
+        return
+
+    fn = _get_patched(fn, reference_injections, reference_closing)
 
     _bind_injections(
         fn,
@@ -656,29 +734,19 @@ def _patch_method(
         # Hotfix, see: https://github.com/ets-labs/python-dependency-injector/issues/884
         return
 
-    if isinstance(method, (classmethod, staticmethod)):
-        fn = type(method)(fn)
+    for pack in reversed(packs):
+        fn = pack(fn)
 
     setattr(cls, name, fn)
 
 
-def _unpatch(
-    module: ModuleType,
-    name: str,
-    fn: Callable[..., Any],
-) -> None:
-    if (
-        hasattr(module, "__dict__")
-        and name in module.__dict__
-        and isinstance(module.__dict__[name], (classmethod, staticmethod))
-    ):
-        method = module.__dict__[name]
-        fn = method.__func__
+def _unpatch(name: str, fn: Callable[..., Any]) -> None:
+    unwrapped, _ = _unwrap_method(fn)
 
-    if not _is_patched(fn):
+    if unwrapped is None or not _is_patched(unwrapped):
         return
 
-    _unbind_injections(fn)
+    _unbind_injections(unwrapped)
 
 
 def _patch_attribute(
@@ -714,48 +782,60 @@ def _unpatch_attribute(patched: PatchedAttribute) -> None:
     setattr(patched.member, patched.name, patched.marker)
 
 
-def _extract_marker(parameter: Parameter) -> Optional["_Marker"]:
-    if get_origin(parameter.annotation) is Annotated:
-        candidates = get_args(parameter.annotation)[1:]
-    else:
-        candidates = (parameter.default,)
-
-    for marker in candidates:
-        for marker_extractor in MARKER_EXTRACTORS:
-            if _marker := marker_extractor(marker):
-                marker = _marker
-                break
-        if _is_marker(marker):
-            return marker
+def _marker_from_annotated(annotated: Any) -> Optional["_Marker"]:
+    """Extract :class:`_Marker` from ``Annotated[...]`` type hint."""
+    if get_origin(annotated) is Annotated:
+        for _ in (it := iter(get_args(annotated))):
+            for candidate in it:
+                if marker := extract_marker(candidate):
+                    return marker
     return None
+
+
+_empty_param = Parameter.empty
+
+
+def none_on_empty_param(fn: Callable[[Any], T | None]) -> Callable[[Any], T | None]:
+    @wraps(fn)
+    def f(value: Any) -> T | None:
+        if value is _empty_param:
+            return None
+        return fn(value)
+
+    return f
+
+
+_marker_from_param_annotation = none_on_empty_param(_marker_from_annotated)
+_marker_from_param_default = none_on_empty_param(extract_marker)
+_re_signature_error = re.compile(
+    r"builtin has invalid signature|no signature found|not supported by signature"
+)
 
 
 @cache
 def _fetch_reference_injections(  # noqa: C901
     fn: Callable[..., Any],
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     # Hotfix, see:
     # - https://github.com/ets-labs/python-dependency-injector/issues/362
     # - https://github.com/ets-labs/python-dependency-injector/issues/398
-    if GenericAlias and any(
-        (fn is GenericAlias, getattr(fn, "__func__", None) is GenericAlias)
-    ):
+    if any((fn is GenericAlias, getattr(fn, "__func__", None) is GenericAlias)):
         fn = fn.__init__
 
     try:
         signature = inspect_signature(fn)
     except ValueError as exception:
-        if "no signature found" in str(exception):
+        if _re_signature_error.search(str(exception)):
             return {}, {}
-        elif "not supported by signature" in str(exception):
-            return {}, {}
-        else:
-            raise exception
+        raise
 
     injections = {}
     closing = {}
     for parameter_name, parameter in signature.parameters.items():
-        marker = _extract_marker(parameter)
+        marker = (  # fmt: off
+            _marker_from_param_annotation(parameter.annotation)
+            or _marker_from_param_default(parameter.default)
+        )  # fmt: on
 
         if marker is None:
             continue
@@ -829,14 +909,18 @@ def _is_method(member) -> bool:
     return ismethod(member) or _is_function_like(member)
 
 
-def _is_marker(member) -> bool:
-    return isinstance(member, _Marker)
+def _is_method_like_static(member) -> bool:
+    return _is_function_like(member) or _is_method_wrapping_descriptor(member)
+
+
+def _is_marker(member: Any) -> TypeIs["_Marker"]:
+    return isinstance(member, _Marker)  # type: ignore[misc]
 
 
 def _get_patched(
     fn: F,
-    reference_injections: Dict[Any, Any],
-    reference_closing: Dict[Any, Any],
+    reference_injections: dict[Any, Any],
+    reference_closing: dict[Any, Any],
 ) -> F:
     patched_object = PatchedCallable(
         original=fn,
@@ -869,15 +953,16 @@ def _is_declarative_container(instance: Any) -> bool:
     )
 
 
-def _safe_is_subclass(instance: Any, cls: Type) -> bool:
+def _safe_is_subclass(instance: Any, cls: type) -> bool:
     try:
         return issubclass(instance, cls)
     except TypeError:
         return False
 
 
-class Modifier:
+class Modifier(metaclass=ABCMeta):
 
+    @abstractmethod
     def modify(
         self,
         provider: providers.ConfigurationOption,
@@ -887,7 +972,7 @@ class Modifier:
 
 class TypeModifier(Modifier):
 
-    def __init__(self, type_: Type) -> None:
+    def __init__(self, type_: type) -> None:
         self.type_ = type_
 
     def modify(
@@ -911,7 +996,7 @@ def as_float() -> TypeModifier:
     return TypeModifier(float)
 
 
-def as_(type_: Type) -> TypeModifier:
+def as_(type_: type) -> TypeModifier:
     """Return custom type modifier."""
     return TypeModifier(type_)
 
@@ -929,7 +1014,7 @@ class RequiredModifier(Modifier):
         self.type_modifier = TypeModifier(float)
         return self
 
-    def as_(self, type_: Type) -> Self:
+    def as_(self, type_: type) -> Self:
         self.type_modifier = TypeModifier(type_)
         return self
 
@@ -940,7 +1025,7 @@ class RequiredModifier(Modifier):
     ) -> providers.Provider:
         provider = provider.required()
         if self.type_modifier:
-            provider = provider.as_(self.type_modifier.type_)
+            return provider.as_(self.type_modifier.type_)
         return provider
 
     def __repr__(self) -> str:
@@ -983,7 +1068,7 @@ class ProvidedInstance(Modifier):
     TYPE_CALL = "call"
 
     def __init__(self) -> None:
-        self.segments = []
+        self.segments: list[tuple[Any, Any]] = []
 
     def __getattr__(self, item: str) -> Self:
         self.segments.append((self.TYPE_ATTRIBUTE, item))
@@ -1041,8 +1126,8 @@ def provided() -> ProvidedInstance:
 MarkerItem = Union[
     str,
     providers.Provider[Any],
-    Tuple[str, TypeModifier],
-    Type[Container],
+    tuple[str, TypeModifier],
+    type[Container],
     "_Marker",
 ]
 
@@ -1104,8 +1189,8 @@ class AutoLoader:
     """
 
     def __init__(self) -> None:
-        self.containers = []
-        self._path_hook = None
+        self.containers: list[Container] = []
+        self._path_hook: Optional[Callable[[str], PathEntryFinder]] = None
 
     def register_containers(self, *containers) -> None:
         self.containers.extend(containers)
@@ -1235,24 +1320,12 @@ def _get_sync_patched(fn: F, patched: PatchedCallable) -> F:
     return cast(F, _patched)
 
 
-try:
-    from inspect import get_annotations
-except ImportError:
-    def get_annotations(obj: Any) -> Dict[str, Any]:
-        return getattr(obj, "__annotations__", {})
-
-
-def _get_members_and_annotated(obj: Any) -> Iterable[Tuple[str, Any]]:
-    members = getmembers(obj)
+def _get_members_and_annotated(obj: Any) -> Iterable[tuple[str, Any]]:
+    members = getmembers_static(obj)
     annotations = get_annotations(obj)
     for annotation_name, annotation in annotations.items():
-        if get_origin(annotation) is Annotated:
-            args = get_args(annotation)
-            # Search through all metadata items (args[1:]) for a DI marker
-            for arg in args[1:]:
-                if _is_marker(arg):
-                    members.append((annotation_name, arg))
-                    break
+        if marker := _marker_from_annotated(annotation):
+            members.append((annotation_name, marker))
     return members
 
 

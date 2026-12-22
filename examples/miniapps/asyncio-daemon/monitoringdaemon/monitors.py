@@ -2,7 +2,7 @@
 
 import logging
 import time
-from typing import Dict, Any
+from typing import Any
 
 from .http import HttpClient
 
@@ -22,7 +22,7 @@ class HttpMonitor(Monitor):
     def __init__(
             self,
             http_client: HttpClient,
-            options: Dict[str, Any],
+            options: dict[str, Any],
     ) -> None:
         self._client = http_client
         self._method = options.pop("method")

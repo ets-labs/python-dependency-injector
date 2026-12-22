@@ -1,7 +1,6 @@
 """`Dict` provider example."""
 
 import dataclasses
-from typing import Dict
 
 from dependency_injector import containers, providers
 
@@ -13,7 +12,7 @@ class Module:
 
 @dataclasses.dataclass
 class Dispatcher:
-    modules: Dict[str, Module]
+    modules: dict[str, Module]
 
 
 class Container(containers.DeclarativeContainer):

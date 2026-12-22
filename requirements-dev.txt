@@ -1,4 +1,4 @@
-cython==3.1.4
+cython==3.3.2
 setuptools
 pytest
 pytest-asyncio
@@ -11,6 +11,7 @@ sphinx_autobuild
 pip
 mypy
 pyyaml
+types-PyYAML
 httpx
 fastapi
 pydantic

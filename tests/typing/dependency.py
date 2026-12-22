@@ -1,5 +1,4 @@
-from typing import Any, Type
-from typing_extensions import assert_type
+from typing import Any, assert_type
 
 from dependency_injector import providers
 
@@ -21,7 +20,7 @@ assert_type(var1, Animal)
 # Test 2: to check the return type
 provider2 = providers.Dependency(instance_of=Animal)
 var2 = provider2.instance_of
-assert_type(var2, Type[Animal])
+assert_type(var2, type[Animal])
 
 # Test 3: to check the return type with await
 provider3 = providers.Dependency(instance_of=Animal)
