@@ -2,6 +2,8 @@
 
 import re
 from decimal import Decimal
+from functools import partialmethod, singledispatchmethod
+from inspect import getattr_static
 from unittest.mock import sentinel
 
 from pytest import fixture, mark, raises, warns
@@ -108,6 +110,21 @@ def test_class_wiring_context_arg(container: Container):
     test_service = container.service()
     test_class_object = module.TestClass(service=test_service)
     assert test_class_object.service is test_service
+
+
+@mark.parametrize(
+    ["attr", "type_"],
+    [
+        ("partial_method", partialmethod),
+        ("single_dispatch_method", singledispatchmethod),
+        ("class_method", classmethod),
+        ("static_method", staticmethod),
+    ],
+)
+def test_class_descriptors_preserved(attr, type_):
+    descriptor = getattr_static(module.TestClass, attr)
+
+    assert isinstance(descriptor, type_)
 
 
 def test_partial_method_wiring():
