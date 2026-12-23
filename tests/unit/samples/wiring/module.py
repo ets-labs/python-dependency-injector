@@ -32,17 +32,11 @@ class TestClass:
 
     partial_method = partialmethod(method, return_service=False)
 
-    @inject
-    def method(self, service: Service = Provide[Container.service]):
-        return service
-
     @classmethod
-    @inject
     def class_method(cls, service: Service = Provide[Container.service]):
         return service
 
     @staticmethod
-    @inject
     def static_method(service: Service = Provide[Container.service]):
         return service
 
