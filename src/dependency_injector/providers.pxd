@@ -1,6 +1,13 @@
 """Providers module."""
 
-from asyncio import Future, ensure_future, gather
+from asyncio import (
+    CancelledError,
+    Future,
+    ensure_future,
+    gather,
+    get_event_loop,
+    get_running_loop,
+)
 from functools import partial
 
 cimport cython
@@ -492,6 +499,7 @@ cdef inline object __combine_future_injections(object injections, list future_in
     future_result = Future()
 
     injections_ready = gather(*[value for _, value in future_injections])
+    future_result.add_done_callback(partial(__cancel_future, injections_ready))
     injections_ready.add_done_callback(
         partial(
             __async_prepare_args_kwargs_callback,
@@ -500,8 +508,6 @@ cdef inline object __combine_future_injections(object injections, list future_in
             future_injections,
         ),
     )
-    ensure_future(injections_ready)
-
     return future_result
 
 
@@ -511,6 +517,9 @@ cdef inline void __async_prepare_args_kwargs_callback(
         object future_args_kwargs,
         object future,
 ):
+    if __propagate_cancellation(future_result, future):
+        return
+
     try:
         result = future.result()
         for value, (key, _) in zip(result, future_args_kwargs):
@@ -546,18 +555,20 @@ cdef inline object __async_inject_attributes(future_instance, future_attributes)
     future_result = Future()
 
     attributes_ready = gather(future_instance, future_attributes)
+    future_result.add_done_callback(partial(__cancel_future, attributes_ready))
     attributes_ready.add_done_callback(
         partial(
             __async_inject_attributes_callback,
             future_result,
         ),
     )
-    ensure_future(attributes_ready)
-
     return future_result
 
 
 cdef inline void __async_inject_attributes_callback(object future_result, object future):
+    if __propagate_cancellation(future_result, future):
+        return
+
     try:
         instance, attributes = future.result()
 
@@ -610,6 +621,7 @@ cdef inline object __call(
         future_result = Future()
 
         args_kwargs_ready = gather(future_args, future_kwargs)
+        future_result.add_done_callback(partial(__cancel_future, args_kwargs_ready))
         args_kwargs_ready.add_done_callback(
             partial(
                 __async_call_callback,
@@ -617,14 +629,15 @@ cdef inline object __call(
                 call,
             ),
         )
-        ensure_future(args_kwargs_ready)
-
         return future_result
 
     return call(*args, **kwargs)
 
 
 cdef inline void __async_call_callback(object future_result, object call, object future):
+    if __propagate_cancellation(future_result, future):
+        return
+
     try:
         args, kwargs = future.result()
         result = call(*args, **kwargs)
@@ -633,18 +646,35 @@ cdef inline void __async_call_callback(object future_result, object call, object
     else:
         if __is_future_or_coroutine(result):
             result = ensure_future(result)
+            future_result.add_done_callback(partial(__cancel_future, result))
             result.add_done_callback(partial(__async_result_callback, future_result))
             return
         future_result.set_result(result)
 
 
 cdef inline object __async_result_callback(object future_result, object future):
+    if __propagate_cancellation(future_result, future):
+        return
+
     try:
         result = future.result()
     except Exception as exception:
         future_result.set_exception(exception)
     else:
         future_result.set_result(result)
+
+
+cdef inline void __cancel_future(object source, object result):
+    if result.cancelled():
+        source.cancel()
+
+
+cdef inline bint __propagate_cancellation(object result, object source) except -1:
+    if source.cancelled() or isinstance(source.exception(), CancelledError):
+        result.cancel()
+        return True
+
+    return result.done()
 
 
 cdef inline object __callable_call(Callable self, tuple args, dict kwargs, ):

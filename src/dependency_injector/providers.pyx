@@ -5,7 +5,14 @@ from __future__ import absolute_import
 import builtins
 import errno
 import sys
-from asyncio import Future, ensure_future, gather
+from asyncio import (
+    CancelledError,
+    Future,
+    ensure_future,
+    gather,
+    get_event_loop,
+    get_running_loop,
+)
 from configparser import ConfigParser as IniConfigParser
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
@@ -2925,6 +2932,9 @@ cdef class BaseSingleton(Provider):
         yield from super().related
 
     def _async_init_instance(self, future_result, result):
+        if __propagate_cancellation(future_result, result):
+            return
+
         try:
             instance = result.result()
         except Exception as exception:
@@ -2988,6 +2998,9 @@ cdef class Singleton(BaseSingleton):
 
     cpdef object _provide(self, tuple args, dict kwargs):
         """Return single instance."""
+        if __is_future_or_coroutine(self._storage) and self._storage.cancelled():
+            self._storage = None
+
         if self._storage is None:
             instance = __factory_call(self._instantiator, args, kwargs)
 
@@ -3059,8 +3072,11 @@ cdef class ThreadSafeSingleton(BaseSingleton):
         """Return single instance."""
         instance = self._storage
 
-        if instance is None:
+        if instance is None or (__is_future_or_coroutine(instance) and instance.cancelled()):
             with self._storage_lock:
+                if __is_future_or_coroutine(self._storage) and self._storage.cancelled():
+                    self._storage = None
+
                 if self._storage is None:
                     result = __factory_call(self._instantiator, args, kwargs)
                     if __is_future_or_coroutine(result):
@@ -3147,6 +3163,11 @@ cdef class ThreadLocalSingleton(BaseSingleton):
         try:
             instance = self._storage.instance
         except AttributeError:
+            missing = True
+        else:
+            missing = False
+
+        if missing or (__is_future_or_coroutine(instance) and instance.cancelled()):
             instance = __factory_call(self._instantiator, args, kwargs)
 
             if __is_future_or_coroutine(instance):
@@ -3161,6 +3182,9 @@ cdef class ThreadLocalSingleton(BaseSingleton):
         return instance
 
     def _async_init_instance(self, future_result, result):
+        if __propagate_cancellation(future_result, result):
+            return
+
         try:
             instance = result.result()
         except Exception as exception:
@@ -3224,6 +3248,10 @@ cdef class ContextLocalSingleton(BaseSingleton):
 
         instance = self._storage.get()
 
+        if __is_future_or_coroutine(instance) and instance.done():
+            if instance.cancelled() or instance.exception() is not None:
+                instance = self._none
+
         if instance is self._none:
             instance = __factory_call(self._instantiator, args, kwargs)
 
@@ -3239,6 +3267,9 @@ cdef class ContextLocalSingleton(BaseSingleton):
         return instance
 
     def _async_init_instance(self, future_result, result):
+        if __propagate_cancellation(future_result, result):
+            return
+
         try:
             instance = result.result()
         except Exception as exception:

@@ -40,6 +40,15 @@ two different singleton objects:
    :language: python
    :lines: 3-
 
+Asynchronous initialization
+---------------------------
+
+Concurrent calls during asynchronous initialization share the same future. Cancelling it
+cancels the result for all current callers; a subsequent call starts a new initialization.
+Cancellation or reset does not cancel the underlying initialization, whose eventual result
+is discarded. If the underlying initialization is cancelled, all current callers receive
+the cancellation and the next call retries.
+
 Resetting memorized object
 --------------------------
 

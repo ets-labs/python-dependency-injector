@@ -59,6 +59,11 @@ Here is what provider will do for the previous example:
    )
    await provider1(*injections)
 
+Cancelling the returned future while injections are being prepared cancels the pending injections. Cancelling an
+asynchronous singleton's shared result cancels it for all current callers, but does not stop the underlying
+singleton initializer. A later call retries initialization; the old initializer's result is not cached.
+If the initializer itself is cancelled, all current callers are cancelled and a later call retries.
+
 Overriding behaviour
 --------------------
 
