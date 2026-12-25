@@ -355,13 +355,13 @@ def test_copy_with_replacing_configuration():
     # See: https://github.com/ets-labs/python-dependency-injector/issues/856
     class Base(containers.DeclarativeContainer):
         config = providers.Configuration()
-        value = providers.Factory(dict, a=config.a)
+        value = providers.Dict(x=config.a, y=config.b.c)
 
     @containers.copy(Base)
     class New(Base):
-        config = providers.Configuration(default={"a": 1})
+        config = providers.Configuration(default={"a": 1, "b": {"c": 2}})
 
-    assert New().value() == {"a": 1}
+    assert New().value() == {"x": 1, "y": 2}
 
 
 def test_containers_attribute():

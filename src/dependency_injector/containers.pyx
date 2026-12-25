@@ -877,10 +877,11 @@ def copy(object base_container):
             source_provider = base_providers[new_provider_name]
             memo[id(source_provider)] = new_provider
 
-            # Check the types: a Configuration makes up a child option for any attribute name.
-            if hasattr(type(new_provider), "providers") and hasattr(type(source_provider), "providers"):
-                sub_memo = _get_memo_for_matching_names(new_provider.providers, source_provider.providers)
-                memo.update(sub_memo)
+            sub_memo = _get_memo_for_matching_names(
+                new_provider.__providers__,
+                source_provider.__providers__,
+            )
+            memo.update(sub_memo)
         return memo
 
     def _decorator(new_container):
