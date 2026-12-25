@@ -276,6 +276,11 @@ cdef class Provider:
         return self.__str__()
 
     @property
+    def __providers__(self):
+        """Return nested providers."""
+        return {}
+
+    @property
     def overridden(self):
         """Return tuple of overriding providers."""
         with self.overriding_lock:
@@ -693,6 +698,10 @@ cdef class Aggregate(Provider):
         """
         return dict(self._providers)
 
+    @property
+    def __providers__(self):
+        return self.providers
+
     def set_providers(self, provider_dict=None, **provider_kwargs):
         """Set providers.
 
@@ -1074,6 +1083,10 @@ cdef class DependenciesContainer(Object):
     def providers(self):
         """Read-only dictionary of dependency providers."""
         return self._providers
+
+    @property
+    def __providers__(self):
+        return self.providers
 
     def override(self, provider):
         """Override provider with another provider.
@@ -3982,6 +3995,10 @@ cdef class Container(Provider):
         return self._container.providers
 
     @property
+    def __providers__(self):
+        return self.providers
+
+    @property
     def container(self):
         return self._container
 
@@ -4165,6 +4182,10 @@ cdef class Selector(Provider):
     def providers(self):
         """Return providers."""
         return dict(self._providers)
+
+    @property
+    def __providers__(self):
+        return self.providers
 
     def set_providers(self, **providers: Provider):
         """Set providers."""

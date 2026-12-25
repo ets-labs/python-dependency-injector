@@ -351,6 +351,19 @@ def test_copy_with_replacing_subcontainer_providers():
     assert b1.y() == "1"
 
 
+def test_copy_with_replacing_configuration():
+    # See: https://github.com/ets-labs/python-dependency-injector/issues/856
+    class Base(containers.DeclarativeContainer):
+        config = providers.Configuration()
+        value = providers.Dict(x=config.a, y=config.b.c)
+
+    @containers.copy(Base)
+    class New(Base):
+        config = providers.Configuration(default={"a": 1, "b": {"c": 2}})
+
+    assert New().value() == {"x": 1, "y": 2}
+
+
 def test_containers_attribute():
     class Container(containers.DeclarativeContainer):
         class Container1(containers.DeclarativeContainer):
