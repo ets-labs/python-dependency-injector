@@ -83,6 +83,10 @@ By default provider's async mode is undefined.
 When provider async mode is undefined, provider will automatically select the mode during the next call.
 If the result is awaitable, provider will enable async mode, if not - disable it.
 
+Replacing the only async injection before the first call can therefore make the result synchronous.
+``Provider.async_()`` is an alias for calling the provider and does not force an awaitable result.
+Use ``Provider.enable_async_mode()`` before the call if an awaitable is required regardless of injections.
+
 If provider async mode is enabled, provider always returns awaitable. If the result is not awaitable,
 provider wraps it into awaitable explicitly. You can safely ``await`` provider in async mode.
 

@@ -67,6 +67,13 @@ from .errors import (
 )
 
 cimport cython
+from cpython.tuple cimport PyTuple_New, PyTuple_SetItem
+from cpython.list cimport PyList_Size, PyList_GetItem, PyList_Append
+from cpython.dict cimport PyDict_SetItem
+from cpython.object cimport PyObject
+
+cdef extern from "Python.h":
+    void Py_IncRef(PyObject *o)
 
 config_env_marker_pattern = re_compile(
     r"\${(?P<name>[^}^{:]+)(?P<separator>:?)(?P<default>.*?)}",
@@ -1205,12 +1212,10 @@ cdef class Callable(Provider):
         self._provides = None
         self.set_provides(provides)
 
-        self._args = tuple()
-        self._args_len = 0
+        self._args = PositionalInjectionsTracker()
         self.set_args(*args)
 
-        self._kwargs = tuple()
-        self._kwargs_len = 0
+        self._kwargs = NamedInjectionsTracker()
         self.set_kwargs(**kwargs)
 
         super(Callable, self).__init__()
@@ -1256,23 +1261,15 @@ cdef class Callable(Provider):
     @property
     def args(self):
         """Return positional argument injections."""
-        cdef int index
-        cdef PositionalInjection arg
-        cdef list args
-
-        args = list()
-        for index in range(self._args_len):
-            arg = self._args[index]
-            args.append(arg._value)
-        return tuple(args)
+        return self._args.get()
 
     def add_args(self, *args):
         """Add positional argument injections.
 
         :return: Reference ``self``
         """
-        self._args += parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.add(args)
+
         return self
 
     def set_args(self, *args):
@@ -1282,8 +1279,8 @@ cdef class Callable(Provider):
 
         :return: Reference ``self``
         """
-        self._args = parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.set(args)
+
         return self
 
     def clear_args(self):
@@ -1291,31 +1288,21 @@ cdef class Callable(Provider):
 
         :return: Reference ``self``
         """
-        self._args = tuple()
-        self._args_len = len(self._args)
+        self._args.clear()
         return self
 
     @property
     def kwargs(self):
         """Return keyword argument injections."""
-        cdef int index
-        cdef NamedInjection kwarg
-        cdef dict kwargs
-
-        kwargs = dict()
-        for index in range(self._kwargs_len):
-            kwarg = self._kwargs[index]
-            kwargs[kwarg._name] = kwarg._value
-        return kwargs
+        return self._kwargs.get()
 
     def add_kwargs(self, **kwargs):
         """Add keyword argument injections.
 
         :return: Reference ``self``
         """
-        existing_kwargs = self.kwargs
-        existing_kwargs.update(kwargs)
-        return self.set_kwargs(**existing_kwargs)
+        self._kwargs.add(kwargs)
+        return self
 
     def set_kwargs(self, **kwargs):
         """Set keyword argument injections.
@@ -1324,8 +1311,7 @@ cdef class Callable(Provider):
 
         :return: Reference ``self``
         """
-        self._kwargs = parse_named_injections(kwargs)
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.set(kwargs)
         return self
 
     def clear_kwargs(self):
@@ -1333,8 +1319,7 @@ cdef class Callable(Provider):
 
         :return: Reference ``self``
         """
-        self._kwargs = tuple()
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.clear()
         return self
 
     @property
@@ -2490,8 +2475,7 @@ cdef class Factory(Provider):
         self.set_args(*args)
         self.set_kwargs(**kwargs)
 
-        self._attributes = tuple()
-        self._attributes_len = 0
+        self._attributes = NamedInjectionsTracker()
 
         super(Factory, self).__init__()
 
@@ -2607,23 +2591,14 @@ cdef class Factory(Provider):
     @property
     def attributes(self):
         """Return attribute injections."""
-        cdef int index
-        cdef NamedInjection attribute
-        cdef dict attributes
-
-        attributes = dict()
-        for index in range(self._attributes_len):
-            attribute = self._attributes[index]
-            attributes[attribute._name] = attribute._value
-        return attributes
+        return self._attributes.get()
 
     def add_attributes(self, **kwargs):
         """Add attribute injections.
 
         :return: Reference ``self``
         """
-        self._attributes += parse_named_injections(kwargs)
-        self._attributes_len = len(self._attributes)
+        self._attributes.add(kwargs)
         return self
 
     def set_attributes(self, **kwargs):
@@ -2633,8 +2608,7 @@ cdef class Factory(Provider):
 
         :return: Reference ``self``
         """
-        self._attributes = parse_named_injections(kwargs)
-        self._attributes_len = len(self._attributes)
+        self._attributes.set(kwargs)
         return self
 
     def clear_attributes(self):
@@ -2642,8 +2616,7 @@ cdef class Factory(Provider):
 
         :return: Reference ``self``
         """
-        self._attributes = tuple()
-        self._attributes_len = len(self._attributes)
+        self._attributes.clear()
         return self
 
     @property
@@ -3406,8 +3379,7 @@ cdef class List(Provider):
 
     def __init__(self, *args):
         """Initializer."""
-        self._args = tuple()
-        self._args_len = 0
+        self._args = PositionalInjectionsTracker()
         self.set_args(*args)
         super(List, self).__init__()
 
@@ -3432,23 +3404,14 @@ cdef class List(Provider):
     @property
     def args(self):
         """Return positional argument injections."""
-        cdef int index
-        cdef PositionalInjection arg
-        cdef list args
-
-        args = list()
-        for index in range(self._args_len):
-            arg = self._args[index]
-            args.append(arg._value)
-        return tuple(args)
+        return self._args.get()
 
     def add_args(self, *args):
         """Add positional argument injections.
 
         :return: Reference ``self``
         """
-        self._args += parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.add(args)
         return self
 
     def set_args(self, *args):
@@ -3458,8 +3421,7 @@ cdef class List(Provider):
 
         :return: Reference ``self``
         """
-        self._args = parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.set(args)
         return self
 
     def clear_args(self):
@@ -3467,8 +3429,7 @@ cdef class List(Provider):
 
         :return: Reference ``self``
         """
-        self._args = tuple()
-        self._args_len = len(self._args)
+        self._args.clear()
         return self
 
     @property
@@ -3479,7 +3440,9 @@ cdef class List(Provider):
 
     cpdef object _provide(self, tuple args, dict kwargs):
         """Return result of provided callable call."""
-        return __provide_positional_args(args, self._args, self._args_len, self._async_mode)
+        return __provide_positional_args(
+            args, self._args.as_tuple(), self._async_mode,
+        )
 
 
 cdef class Dict(Provider):
@@ -3514,8 +3477,7 @@ cdef class Dict(Provider):
 
     def __init__(self, dict_=None, **kwargs):
         """Initializer."""
-        self._kwargs = tuple()
-        self._kwargs_len = 0
+        self._kwargs = NamedInjectionsTracker()
         self.add_kwargs(dict_, **kwargs)
         super(Dict, self).__init__()
 
@@ -3540,27 +3502,18 @@ cdef class Dict(Provider):
     @property
     def kwargs(self):
         """Return keyword argument injections."""
-        cdef int index
-        cdef NamedInjection kwarg
-        cdef dict kwargs
-
-        kwargs = dict()
-        for index in range(self._kwargs_len):
-            kwarg = self._kwargs[index]
-            kwargs[kwarg._name] = kwarg._value
-        return kwargs
+        return self._kwargs.get()
 
     def add_kwargs(self, dict_=None, **kwargs):
         """Add keyword argument injections.
 
         :return: Reference ``self``
         """
-        if dict_ is None:
-            dict_ = {}
 
-        self._kwargs += parse_named_injections(dict_)
-        self._kwargs += parse_named_injections(kwargs)
-        self._kwargs_len = len(self._kwargs)
+        if dict_ is not None:
+            self._kwargs.add(dict_)
+
+        self._kwargs.add(kwargs)
 
         return self
 
@@ -3571,12 +3524,12 @@ cdef class Dict(Provider):
 
         :return: Reference ``self``
         """
-        if dict_ is None:
-            dict_ = {}
 
-        self._kwargs = parse_named_injections(dict_)
-        self._kwargs += parse_named_injections(kwargs)
-        self._kwargs_len = len(self._kwargs)
+        if dict_ is None:
+            self._kwargs.set(kwargs)
+        else:
+            self._kwargs.set(dict_)
+            self._kwargs.add(kwargs)
 
         return self
 
@@ -3585,8 +3538,8 @@ cdef class Dict(Provider):
 
         :return: Reference ``self``
         """
-        self._kwargs = tuple()
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.clear()
+
         return self
 
     @property
@@ -3605,7 +3558,12 @@ cdef class Dict(Provider):
 
     cpdef object _provide(self, tuple args, dict kwargs):
         """Return result of provided callable call."""
-        return __provide_keyword_args(kwargs, self._kwargs, self._kwargs_len, self._async_mode)
+
+        return __provide_keyword_args(
+            kwargs,
+            self._kwargs.as_tuple(),
+            self._async_mode,
+        )
 
 
 @cython.no_gc
@@ -3727,12 +3685,10 @@ cdef class BaseResource(Provider):
         self._provides = None
         self.set_provides(provides)
 
-        self._args = tuple()
-        self._args_len = 0
+        self._args = PositionalInjectionsTracker()
         self.set_args(*args)
 
-        self._kwargs = tuple()
-        self._kwargs_len = 0
+        self._kwargs = NamedInjectionsTracker()
         self.set_kwargs(**kwargs)
 
         super().__init__()
@@ -3782,23 +3738,14 @@ cdef class BaseResource(Provider):
     @property
     def args(self):
         """Return positional argument injections."""
-        cdef int index
-        cdef PositionalInjection arg
-        cdef list args
-
-        args = list()
-        for index in range(self._args_len):
-            arg = self._args[index]
-            args.append(arg._value)
-        return tuple(args)
+        return self._args.get()
 
     def add_args(self, *args):
         """Add positional argument injections.
 
         :return: Reference ``self``
         """
-        self._args += parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.add(args)
         return self
 
     def set_args(self, *args):
@@ -3808,8 +3755,7 @@ cdef class BaseResource(Provider):
 
         :return: Reference ``self``
         """
-        self._args = parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.set(args)
         return self
 
     def clear_args(self):
@@ -3817,30 +3763,20 @@ cdef class BaseResource(Provider):
 
         :return: Reference ``self``
         """
-        self._args = tuple()
-        self._args_len = len(self._args)
+        self._args.clear()
         return self
 
     @property
     def kwargs(self):
         """Return keyword argument injections."""
-        cdef int index
-        cdef NamedInjection kwarg
-        cdef dict kwargs
-
-        kwargs = dict()
-        for index in range(self._kwargs_len):
-            kwarg = self._kwargs[index]
-            kwargs[kwarg._name] = kwarg._value
-        return kwargs
+        return self._kwargs.get()
 
     def add_kwargs(self, **kwargs):
         """Add keyword argument injections.
 
         :return: Reference ``self``
         """
-        self._kwargs += parse_named_injections(kwargs)
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.add(kwargs)
         return self
 
     def set_kwargs(self, **kwargs):
@@ -3850,8 +3786,7 @@ cdef class BaseResource(Provider):
 
         :return: Reference ``self``
         """
-        self._kwargs = parse_named_injections(kwargs)
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.set(kwargs)
         return self
 
     def clear_kwargs(self):
@@ -3859,8 +3794,7 @@ cdef class BaseResource(Provider):
 
         :return: Reference ``self``
         """
-        self._kwargs = tuple()
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.clear()
         return self
 
     @property
@@ -3907,11 +3841,9 @@ cdef class BaseResource(Provider):
         obj = __call(
             self._provides,
             args,
-            self._args,
-            self._args_len,
+            self._args.as_tuple(),
             kwargs,
-            self._kwargs,
-            self._kwargs_len,
+            self._kwargs.as_tuple(),
             self._async_mode,
         )
 
@@ -4464,12 +4396,10 @@ cdef class MethodCaller(Provider):
         self._provides = None
         self.set_provides(provides)
 
-        self._args = tuple()
-        self._args_len = 0
+        self._args = PositionalInjectionsTracker()
         self.set_args(*args)
 
-        self._kwargs = tuple()
-        self._kwargs_len = 0
+        self._kwargs = NamedInjectionsTracker()
         self.set_kwargs(**kwargs)
 
         super().__init__()
@@ -4511,15 +4441,7 @@ cdef class MethodCaller(Provider):
     @property
     def args(self):
         """Return positional argument injections."""
-        cdef int index
-        cdef PositionalInjection arg
-        cdef list args
-
-        args = list()
-        for index in range(self._args_len):
-            arg = self._args[index]
-            args.append(arg._value)
-        return tuple(args)
+        return self._args.get()
 
     def set_args(self, *args):
         """Set positional argument injections.
@@ -4528,22 +4450,13 @@ cdef class MethodCaller(Provider):
 
         :return: Reference ``self``
         """
-        self._args = parse_positional_injections(args)
-        self._args_len = len(self._args)
+        self._args.set(args)
         return self
 
     @property
     def kwargs(self):
         """Return keyword argument injections."""
-        cdef int index
-        cdef NamedInjection kwarg
-        cdef dict kwargs
-
-        kwargs = dict()
-        for index in range(self._kwargs_len):
-            kwarg = self._kwargs[index]
-            kwargs[kwarg._name] = kwarg._value
-        return kwargs
+        return self._kwargs.get()
 
     def set_kwargs(self, **kwargs):
         """Set keyword argument injections.
@@ -4552,8 +4465,7 @@ cdef class MethodCaller(Provider):
 
         :return: Reference ``self``
         """
-        self._kwargs = parse_named_injections(kwargs)
-        self._kwargs_len = len(self._kwargs)
+        self._kwargs.set(kwargs)
         return self
 
     @property
@@ -4575,11 +4487,9 @@ cdef class MethodCaller(Provider):
         return __call(
             call,
             args,
-            self._args,
-            self._args_len,
+            self._args.as_tuple(),
             kwargs,
-            self._kwargs,
-            self._kwargs_len,
+            self._kwargs.as_tuple(),
             self._async_mode,
         )
 
@@ -4589,11 +4499,9 @@ cdef class MethodCaller(Provider):
             result = __call(
                 call,
                 args,
-                self._args,
-                self._args_len,
+                self._args.as_tuple(),
                 kwargs,
-                self._kwargs,
-                self._kwargs_len,
+                self._kwargs.as_tuple(),
                 self._async_mode,
             )
         except Exception as exception:
@@ -4691,42 +4599,6 @@ cdef class NamedInjection(Injection):
         self._is_provider = <int>is_provider(value)
         self._is_delegated = <int>is_delegated(value)
         self._call = <int>(self._is_provider == 1 and self._is_delegated == 0)
-
-
-@cython.boundscheck(False)
-@cython.wraparound(False)
-cpdef tuple parse_positional_injections(tuple args):
-    """Parse positional injections."""
-    cdef list injections = list()
-    cdef int args_len = len(args)
-
-    cdef int index
-    cdef object arg
-    cdef PositionalInjection injection
-
-    for index in range(args_len):
-        arg = args[index]
-        injection = PositionalInjection(arg)
-        injections.append(injection)
-
-    return tuple(injections)
-
-
-@cython.boundscheck(False)
-@cython.wraparound(False)
-cpdef tuple parse_named_injections(dict kwargs):
-    """Parse named injections."""
-    cdef list injections = list()
-
-    cdef object name
-    cdef object arg
-    cdef NamedInjection injection
-
-    for name, arg in kwargs.items():
-        injection = NamedInjection(name, arg)
-        injections.append(injection)
-
-    return tuple(injections)
 
 
 cdef class OverridingContext:
@@ -5047,3 +4919,112 @@ cpdef str _class_qualname(object instance):
     if not name:
         name = ".".join((instance.__class__.__module__, instance.__class__.__name__))
     return name
+
+
+cdef class PositionalInjectionsTracker:
+    def __cinit__(self):
+        self.clear()
+
+    def __deepcopy__(self, memo):
+        """Create and return a copy of the tracker."""
+        cdef PositionalInjectionsTracker copied = memo.get(id(self))
+        if copied is not None:
+            return copied
+        copied = _memorized_duplicate(self, memo)
+        copied.injections = copy_deepcopy(self.injections, memo)
+        return copied
+
+    def __bool__(self):
+        return bool(self.injections)
+
+    cdef tuple as_tuple(self):
+        return tuple(self.injections)
+
+    cdef tuple get(self):
+        cdef list injections = self.injections
+        cdef Py_ssize_t n = PyList_Size(injections)
+        cdef tuple out = PyTuple_New(n)
+        cdef PositionalInjection injection
+        cdef object value
+        cdef Py_ssize_t i
+
+        for i in range(n):
+            injection = <PositionalInjection> PyList_GetItem(injections, i)
+            value = injection._value
+
+            Py_IncRef(<PyObject *> value)
+            PyTuple_SetItem(out, i, value)
+
+        return out
+
+    cdef bint add(self, tuple args) except -1:
+        if not args:
+            return False
+        return self._update(args, self.injections.copy())
+
+    cdef bint set(self, tuple args) except -1:
+        return self._update(args, [])
+
+    cdef bint _update(self, tuple args, list injections) except -1:
+        for arg in args:
+            # avoid none check generation
+            PyList_Append(injections, PositionalInjection(arg))
+
+        self.injections = injections
+
+        return True
+
+    cdef bint clear(self) except -1:
+        self.injections = []
+        return True
+
+
+cdef class NamedInjectionsTracker:
+    def __cinit__(self):
+        self.clear()
+
+    def __deepcopy__(self, memo):
+        """Create and return a copy of the tracker."""
+        cdef NamedInjectionsTracker copied = memo.get(id(self))
+        if copied is not None:
+            return copied
+        copied = _memorized_duplicate(self, memo)
+        copied.injections = copy_deepcopy(self.injections, memo)
+        return copied
+
+    def __bool__(self):
+        return bool(self.injections)
+
+    cdef tuple as_tuple(self):
+        return tuple(self.injections.values())
+
+    cdef dict get(self):
+        out = {}
+
+        for name, obj in self.injections.items():
+            # avoid none and type check generation
+            injection = <NamedInjection> obj
+            out[name] = injection._value
+
+        return out
+
+    cdef bint add(self, dict kwargs) except -1:
+        if not kwargs:
+            return False
+        return self._update(kwargs, self.injections.copy())
+
+    cdef bint set(self, dict kwargs) except -1:
+        return self._update(kwargs, {})
+
+    cdef bint clear(self) except -1:
+        self.injections = {}
+        return True
+
+    cdef bint _update(self, dict kwargs, dict injections) except -1:
+        for name, value in kwargs.items():
+            # avoid none check generation
+            PyDict_SetItem(injections, name, NamedInjection(name, value))
+
+        self.injections = injections
+
+        return True

@@ -12,13 +12,32 @@ from functools import partial
 
 cimport cython
 
-
 cdef int ASYNC_MODE_UNDEFINED
 cdef int ASYNC_MODE_ENABLED
 cdef int ASYNC_MODE_DISABLED
 
 cdef set __iscoroutine_typecache
 cdef tuple __COROUTINE_TYPES
+
+
+cdef class PositionalInjectionsTracker:
+    cdef list injections
+    cdef tuple as_tuple(self)
+    cdef tuple get(self)
+    cdef bint add(self, tuple args) except -1
+    cdef bint set(self, tuple args) except -1
+    cdef bint clear(self) except -1
+    cdef bint _update(self, tuple args, list injections) except -1
+
+
+cdef class NamedInjectionsTracker:
+    cdef dict injections
+    cdef tuple as_tuple(self)
+    cdef dict get(self)
+    cdef bint add(self, dict kwargs) except -1
+    cdef bint set(self, dict kwargs) except -1
+    cdef bint clear(self) except -1
+    cdef bint _update(self, dict kwargs, dict injections) except -1
 
 
 # Base providers
@@ -80,11 +99,8 @@ cdef class DependenciesContainer(Object):
 cdef class Callable(Provider):
     cdef object _provides
 
-    cdef tuple _args
-    cdef int _args_len
-
-    cdef tuple _kwargs
-    cdef int _kwargs_len
+    cdef PositionalInjectionsTracker _args
+    cdef NamedInjectionsTracker _kwargs
 
     cpdef object _provide(self, tuple args, dict kwargs)
 
@@ -147,8 +163,7 @@ cdef class Configuration(Object):
 cdef class Factory(Provider):
     cdef Callable _instantiator
 
-    cdef tuple _attributes
-    cdef int _attributes_len
+    cdef NamedInjectionsTracker _attributes
 
     cpdef object _provide(self, tuple args, dict kwargs)
 
@@ -219,15 +234,13 @@ cdef class SingletonDelegate(Delegate):
 # Miscellaneous providers
 
 cdef class List(Provider):
-    cdef tuple _args
-    cdef int _args_len
+    cdef PositionalInjectionsTracker _args
 
     cpdef object _provide(self, tuple args, dict kwargs)
 
 
 cdef class Dict(Provider):
-    cdef tuple _kwargs
-    cdef int _kwargs_len
+    cdef NamedInjectionsTracker _kwargs
 
     cpdef object _provide(self, tuple args, dict kwargs)
 
@@ -247,11 +260,8 @@ cdef class ResourceState:
 cdef class BaseResource(Provider):
     cdef object _provides
 
-    cdef tuple _args
-    cdef int _args_len
-
-    cdef tuple _kwargs
-    cdef int _kwargs_len
+    cdef PositionalInjectionsTracker _args
+    cdef NamedInjectionsTracker _kwargs
 
     cpdef object _provide(self, tuple args, dict kwargs)
     cdef void set_state(self, ResourceState state)
@@ -305,10 +315,8 @@ cdef class ItemGetter(Provider):
 
 cdef class MethodCaller(Provider):
     cdef object _provides
-    cdef tuple _args
-    cdef int _args_len
-    cdef tuple _kwargs
-    cdef int _kwargs_len
+    cdef PositionalInjectionsTracker _args
+    cdef NamedInjectionsTracker _kwargs
 
     cpdef object _provide(self, tuple args, dict kwargs)
 
@@ -327,12 +335,6 @@ cdef class PositionalInjection(Injection):
 
 cdef class NamedInjection(Injection):
     cdef object _name
-
-
-cpdef tuple parse_positional_injections(tuple args)
-
-
-cpdef tuple parse_named_injections(dict kwargs)
 
 
 # Utils
@@ -418,10 +420,10 @@ cdef inline tuple __separate_prefixed_kwargs(dict kwargs):
 cdef inline object __provide_positional_args(
         tuple args,
         tuple inj_args,
-        int inj_args_len,
         int async_mode,
 ):
-    cdef int index
+    cdef Py_ssize_t index
+    cdef Py_ssize_t inj_args_len = len(inj_args)
     cdef list positional_args = []
     cdef list future_args = []
     cdef PositionalInjection injection
@@ -451,10 +453,10 @@ cdef inline object __provide_positional_args(
 cdef inline object __provide_keyword_args(
         dict kwargs,
         tuple inj_kwargs,
-        int inj_kwargs_len,
         int async_mode,
 ):
-    cdef int index
+    cdef Py_ssize_t index
+    cdef Py_ssize_t inj_kwargs_len = len(inj_kwargs)
     cdef object name
     cdef object value
     cdef dict prefixed = {}
@@ -532,7 +534,13 @@ cdef inline void __async_prepare_args_kwargs_callback(
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
-cdef inline object __provide_attributes(tuple attributes, int attributes_len):
+cdef inline object __provide_attributes(tuple attributes):
+    cdef Py_ssize_t attributes_len = len(attributes)
+
+    if attributes_len == 0:
+        return {}
+
+    cdef Py_ssize_t index
     cdef NamedInjection attr_injection
     cdef dict attribute_injections = {}
     cdef list future_attributes = []
@@ -589,22 +597,18 @@ cdef inline object __call(
         object call,
         tuple context_args,
         tuple injection_args,
-        int injection_args_len,
         dict context_kwargs,
         tuple injection_kwargs,
-        int injection_kwargs_len,
         int async_mode,
 ):
     cdef object args = __provide_positional_args(
         context_args,
         injection_args,
-        injection_args_len,
         async_mode,
     )
     cdef object kwargs = __provide_keyword_args(
         context_kwargs,
         injection_kwargs,
-        injection_kwargs_len,
         async_mode,
     )
 
@@ -681,31 +685,26 @@ cdef inline object __callable_call(Callable self, tuple args, dict kwargs, ):
     return __call(
         self._provides,
         args,
-        self._args,
-        self._args_len,
+        self._args.as_tuple(),
         kwargs,
-        self._kwargs,
-        self._kwargs_len,
+        self._kwargs.as_tuple(),
         self._async_mode,
     )
 
 
 cdef inline object __factory_call(Factory self, tuple args, dict kwargs):
     cdef object instance
-
     instance = __call(
         self._instantiator._provides,
         args,
-        self._instantiator._args,
-        self._instantiator._args_len,
+        self._instantiator._args.as_tuple(),
         kwargs,
-        self._instantiator._kwargs,
-        self._instantiator._kwargs_len,
+        self._instantiator._kwargs.as_tuple(),
         self._async_mode,
     )
 
-    if self._attributes_len > 0:
-        attributes = __provide_attributes(self._attributes, self._attributes_len)
+    if self._attributes:
+        attributes = __provide_attributes(self._attributes.as_tuple())
 
         is_future_instance = __is_future_or_coroutine(instance)
         is_future_attributes = __is_future_or_coroutine(attributes)
