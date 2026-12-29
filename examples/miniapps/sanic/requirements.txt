@@ -4,3 +4,4 @@ sanic-testing
 aiohttp
 pyyaml
 pytest-cov
+pytest-asyncio
