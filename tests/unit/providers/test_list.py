@@ -138,5 +138,5 @@ def test_repr():
     provider = providers.List(1, 2)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "List({0}) at {1}>".format(repr(list(provider.args)), hex(id(provider)))
+        f"List({list(provider.args)!r}) at {hex(id(provider))}>"
     )

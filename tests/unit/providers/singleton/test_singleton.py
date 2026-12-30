@@ -479,5 +479,5 @@ def test_full_reset_context_manager_as_attribute(provider):
 def test_repr(provider):
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "{0}({1}) at {2}>".format(provider.__class__.__name__, repr(Example), hex(id(provider)))
+        f"{provider.__class__.__name__}({Example!r}) at {hex(id(provider))}>"
     )

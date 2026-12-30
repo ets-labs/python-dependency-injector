@@ -410,8 +410,5 @@ def test_repr():
     provider = providers.Resource(init_fn)
 
     assert repr(provider) == (
-        "<dependency_injector.providers.Resource({0}) at {1}>".format(
-            repr(init_fn),
-            hex(id(provider)),
-        )
+        f"<dependency_injector.providers.Resource({init_fn!r}) at {hex(id(provider))}>"
     )

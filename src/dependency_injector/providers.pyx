@@ -67,10 +67,11 @@ from .errors import (
 )
 
 cimport cython
-from cpython.tuple cimport PyTuple_New, PyTuple_SetItem
-from cpython.list cimport PyList_Size, PyList_GetItem, PyList_Append
 from cpython.dict cimport PyDict_SetItem
+from cpython.list cimport PyList_Append, PyList_GetItem, PyList_Size
 from cpython.object cimport PyObject
+from cpython.tuple cimport PyTuple_New, PyTuple_SetItem
+
 
 cdef extern from "Python.h":
     void Py_IncRef(PyObject *o)
@@ -313,7 +314,7 @@ cdef class Provider:
         :rtype: :py:class:`OverridingContext`
         """
         if provider is self:
-            raise Error("Provider {0} could not be overridden with itself".format(self))
+            raise Error(f"Provider {self} could not be overridden with itself")
 
         if not is_provider(provider):
             provider = Object(provider)
@@ -335,7 +336,7 @@ cdef class Provider:
         """
         with self.overriding_lock:
             if len(self._overridden) == 0:
-                raise Error("Provider {0} is not overridden".format(str(self)))
+                raise Error(f"Provider {self} is not overridden")
 
             self._last_overriding.unregister_overrides(self)
 
@@ -722,11 +723,8 @@ cdef class Aggregate(Provider):
         for provider in providers.values():
             if not is_provider(provider):
                 raise Error(
-                    "{0} can aggregate only instances of {1}, given - {2}".format(
-                        self.__class__,
-                        Provider,
-                        provider,
-                    ),
+                    f"{type_name(self)} can aggregate only instances of Provider"
+                    f", given - {provider}"
                 )
 
         self._providers = providers
@@ -740,7 +738,7 @@ cdef class Aggregate(Provider):
         :return: Overriding context.
         :rtype: :py:class:`OverridingContext`
         """
-        raise Error("{0} providers could not be overridden".format(self.__class__))
+        raise Error(f"{type_name(self)} providers could not be overridden")
 
     @property
     def related(self):
@@ -763,7 +761,9 @@ cdef class Aggregate(Provider):
 
     cdef Provider __get_provider(self, object provider_name):
         if provider_name not in self._providers:
-            raise NoSuchProviderError("{0} does not contain provider with name {1}".format(self, provider_name))
+            raise NoSuchProviderError(
+                f"{self} does not contain provider with name {provider_name}"
+            )
         return <Provider> self._providers[provider_name]
 
 
@@ -868,12 +868,15 @@ cdef class Dependency(Provider):
 
         :rtype: str
         """
-        name = f"<{self.__class__.__module__}.{self.__class__.__name__}"
-        name += f"({repr(self._instance_of)}) at {hex(id(self))}"
-        if self.parent_name:
-            name += f", container name: \"{self.parent_name}\""
-        name += f">"
-        return name
+        cdef str provider = type_fullname(self)
+        cdef str address = hex(id(self))
+        cdef str instance_of = repr(self._instance_of)
+        if parent_name := self.parent_name:
+            return (
+                f"<{provider}({instance_of}) at {address}, "
+                f"container name: \"{parent_name}\">"
+            )
+        return f"<{provider}({instance_of}) at {address}>"
 
     def __repr__(self):
         """Return string representation of provider.
@@ -965,8 +968,8 @@ cdef class Dependency(Provider):
             future_result.set_result(instance)
 
     def _check_instance_type(self, instance):
-        if not isinstance(instance, self.instance_of):
-            raise Error("{0} is not an instance of {1}".format(instance, self.instance_of))
+        if not isinstance(instance, instance_of := self.instance_of):
+            raise Error(f"{instance} is not an instance of {instance_of}")
 
     def _raise_undefined_error(self):
         if self.parent_name:
@@ -1063,13 +1066,9 @@ cdef class DependenciesContainer(Object):
 
         return copied
 
-    def __getattr__(self, name):
+    def __getattr__(self, str name):
         """Return dependency provider."""
-        if name.startswith("__") and name.endswith("__"):
-            raise AttributeError(
-                "'{cls}' object has no attribute "
-                "'{attribute_name}'".format(cls=self.__class__.__name__, attribute_name=name)
-            )
+        check_non_dunder_attr(self, name)
 
         provider = self._providers.get(name)
         if not provider:
@@ -1250,10 +1249,8 @@ cdef class Callable(Provider):
         provides = _resolve_string_import(provides)
         if provides and not callable(provides):
             raise Error(
-                "Provider {0} expected to get callable, got {1} instead".format(
-                    _class_qualname(self),
-                    provides,
-                ),
+                f"Provider {type_qualname(self)} expected to get callable, "
+                f"got {provides} instead"
             )
         self._provides = provides
         return self
@@ -1360,7 +1357,7 @@ cdef class AbstractCallable(Callable):
         Callable interface implementation.
         """
         if self._last_overriding is None:
-            raise Error("{0} must be overridden before calling".format(self))
+            raise Error(f"{self} must be overridden before calling")
         return super().__call__(*args, **kwargs)
 
     def override(self, provider):
@@ -1374,9 +1371,7 @@ cdef class AbstractCallable(Callable):
         :return: Overriding context.
         :rtype: :py:class:`OverridingContext`
         """
-        if not isinstance(provider, Callable):
-            raise Error("{0} must be overridden only by "
-                        "{1} providers".format(self, Callable))
+        check_override_type(self, provider, Callable)
         return super(AbstractCallable, self).override(provider)
 
     cpdef object _provide(self, tuple args, dict kwargs):
@@ -1393,8 +1388,7 @@ cdef class CallableDelegate(Delegate):
     """
 
     def __init__(self, callable):
-        if isinstance(callable, Callable) is False:
-            raise Error("{0} can wrap only {1} providers".format(self.__class__, Callable))
+        check_wrapped_type(self, callable, Callable)
         super(CallableDelegate, self).__init__(callable)
 
 
@@ -1429,8 +1423,10 @@ cdef class Coroutine(Callable):
         """Set provider provides."""
         provides = _resolve_string_import(provides)
         if provides and not iscoroutinefunction(provides):
-            raise Error(f"Provider {_class_qualname(self)} expected to get coroutine function, "
-                        f"got {provides} instead")
+            raise Error(
+                f"Provider {type_qualname(self)} expected to get coroutine function, "
+                f"got {provides} instead"
+            )
         return super().set_provides(provides)
 
 
@@ -1459,7 +1455,7 @@ cdef class AbstractCoroutine(Coroutine):
         Callable interface implementation.
         """
         if self._last_overriding is None:
-            raise Error("{0} must be overridden before calling".format(self))
+            raise Error(f"{self} must be overridden before calling")
         return super().__call__(*args, **kwargs)
 
     def override(self, provider):
@@ -1473,9 +1469,7 @@ cdef class AbstractCoroutine(Coroutine):
         :return: Overriding context.
         :rtype: :py:class:`OverridingContext`
         """
-        if not isinstance(provider, Coroutine):
-            raise Error("{0} must be overridden only by "
-                        "{1} providers".format(self, Coroutine))
+        check_override_type(self, provider, Coroutine)
         return super(AbstractCoroutine, self).override(provider)
 
     cpdef object _provide(self, tuple args, dict kwargs):
@@ -1492,8 +1486,7 @@ cdef class CoroutineDelegate(Delegate):
     """
 
     def __init__(self, coroutine):
-        if isinstance(coroutine, Coroutine) is False:
-            raise Error("{0} can wrap only {1} providers".format(self.__class__, Callable))
+        check_wrapped_type(self, coroutine, Coroutine)
         super(CoroutineDelegate, self).__init__(coroutine)
 
 
@@ -1538,19 +1531,10 @@ cdef class ConfigurationOption(Provider):
     def __str__(self):
         return represent_provider(provider=self, provides=self.get_name())
 
-    def __getattr__(self, item):
-        if item.startswith("__") and item.endswith("__"):
-            raise AttributeError(
-                "'{cls}' object has no attribute "
-                "'{attribute_name}'".format(cls=self.__class__.__name__, attribute_name=item)
-            )
+    def __getattr__(self, str name):
+        check_non_dunder_attr(self, name)
 
-        child = self._children.get(item)
-        if child is None:
-            child_name = self._name + (item,)
-            child = ConfigurationOption(child_name, self._root)
-            self._children[item] = child
-        return child
+        return self[name]
 
     def __getitem__(self, item):
         child = self._children.get(item)
@@ -1665,7 +1649,7 @@ cdef class ConfigurationOption(Provider):
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True) \
                     and exception.errno in (errno.ENOENT, errno.EISDIR):
-                exception.strerror = "Unable to load configuration file {0}".format(exception.strerror)
+                exception.strerror = f"Unable to load configuration file {exception.strerror}"
                 raise
             return
 
@@ -1714,7 +1698,7 @@ cdef class ConfigurationOption(Provider):
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True) \
                     and exception.errno in (errno.ENOENT, errno.EISDIR):
-                exception.strerror = "Unable to load configuration file {0}".format(exception.strerror)
+                exception.strerror = f"Unable to load configuration file {exception.strerror}"
                 raise
             return
 
@@ -1753,7 +1737,7 @@ cdef class ConfigurationOption(Provider):
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True) \
                     and exception.errno in (errno.ENOENT, errno.EISDIR):
-                exception.strerror = "Unable to load configuration file {0}".format(exception.strerror)
+                exception.strerror = f"Unable to load configuration file {exception.strerror}"
                 raise
             return
 
@@ -1839,7 +1823,7 @@ cdef class ConfigurationOption(Provider):
         if value is UNDEFINED:
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True):
-                raise ValueError("Environment variable \"{0}\" is undefined".format(name))
+                raise ValueError(f"Environment variable \"{name}\" is undefined")
             value = None
 
         if as_ is not UNDEFINED:
@@ -1952,23 +1936,15 @@ cdef class Configuration(Object):
     def __str__(self):
         return represent_provider(provider=self, provides=self._name)
 
-    def __getattr__(self, item):
-        if item.startswith("__") and item.endswith("__"):
-            raise AttributeError(
-                "'{cls}' object has no attribute "
-                "'{attribute_name}'".format(cls=self.__class__.__name__, attribute_name=item)
-            )
+    def __getattr__(self, str name):
+        check_non_dunder_attr(self, name)
 
-        child = self._children.get(item)
-        if child is None:
-            child = ConfigurationOption((item,), self)
-            self._children[item] = child
-        return child
+        return self[name]
 
     def __getitem__(self, item):
         child = self._children.get(item)
         if child is None:
-            child = ConfigurationOption(item, self)
+            child = ConfigurationOption((item,), self)
             self._children[item] = child
         return child
 
@@ -2093,7 +2069,10 @@ cdef class Configuration(Object):
 
         if value is None:
             if self._is_strict_mode_enabled() or required:
-                raise Error("Undefined configuration option \"{0}.{1}\"".format(self._name, selector))
+                raise Error(
+                    "Undefined configuration option "
+                    f"\"{self._name}.{selector}\""
+                )
             return None
 
         keys = selector.split(".")
@@ -2103,7 +2082,10 @@ cdef class Configuration(Object):
 
             if value is UNDEFINED:
                 if self._is_strict_mode_enabled() or required:
-                    raise Error("Undefined configuration option \"{0}.{1}\"".format(self._name, selector))
+                    raise Error(
+                        "Undefined configuration option "
+                        f"\"{self._name}.{selector}\""
+                    )
                 return None
 
         return value
@@ -2219,7 +2201,7 @@ cdef class Configuration(Object):
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True) \
                     and exception.errno in (errno.ENOENT, errno.EISDIR):
-                exception.strerror = "Unable to load configuration file {0}".format(exception.strerror)
+                exception.strerror = f"Unable to load configuration file {exception.strerror}"
                 raise
             return
 
@@ -2268,7 +2250,7 @@ cdef class Configuration(Object):
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True) \
                     and exception.errno in (errno.ENOENT, errno.EISDIR):
-                exception.strerror = "Unable to load configuration file {0}".format(exception.strerror)
+                exception.strerror = f"Unable to load configuration file {exception.strerror}"
                 raise
             return
 
@@ -2307,7 +2289,7 @@ cdef class Configuration(Object):
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True) \
                     and exception.errno in (errno.ENOENT, errno.EISDIR):
-                exception.strerror = "Unable to load configuration file {0}".format(exception.strerror)
+                exception.strerror = f"Unable to load configuration file {exception.strerror}"
                 raise
             return
 
@@ -2387,7 +2369,7 @@ cdef class Configuration(Object):
         if value is UNDEFINED:
             if required is not False \
                     and (self._is_strict_mode_enabled() or required is True):
-                raise ValueError("Environment variable \"{0}\" is undefined".format(name))
+                raise ValueError(f"Environment variable \"{name}\" is undefined")
             value = None
 
         if as_ is not UNDEFINED:
@@ -2514,15 +2496,9 @@ cdef class Factory(Provider):
     def set_provides(self, provides):
         """Set provider provides."""
         provides = _resolve_string_import(provides)
-        if (provides
-                and self.__class__.provided_type and
-                not issubclass(provides, self.__class__.provided_type)):
-            raise Error(
-                "{0} can provide only {1} instances".format(
-                    _class_qualname(self),
-                    self.__class__.provided_type,
-                ),
-            )
+
+        check_provided_type(self, provides)
+
         self._instantiator.set_provides(provides)
         return self
 
@@ -2671,7 +2647,7 @@ cdef class AbstractFactory(Factory):
         Callable interface implementation.
         """
         if self._last_overriding is None:
-            raise Error("{0} must be overridden before calling".format(self))
+            raise Error(f"{self} must be overridden before calling")
         return super().__call__(*args, **kwargs)
 
     def override(self, provider):
@@ -2685,9 +2661,7 @@ cdef class AbstractFactory(Factory):
         :return: Overriding context.
         :rtype: :py:class:`OverridingContext`
         """
-        if not isinstance(provider, Factory):
-            raise Error("{0} must be overridden only by "
-                        "{1} providers".format(self, Factory))
+        check_override_type(self, provider, Factory)
         return super(AbstractFactory, self).override(provider)
 
     cpdef object _provide(self, tuple args, dict kwargs):
@@ -2703,8 +2677,7 @@ cdef class FactoryDelegate(Delegate):
     """
 
     def __init__(self, factory):
-        if isinstance(factory, Factory) is False:
-            raise Error("{0} can wrap only {1} providers".format(self.__class__, Factory))
+        check_wrapped_type(self, factory, Factory)
         super(FactoryDelegate, self).__init__(factory)
 
 
@@ -2786,15 +2759,9 @@ cdef class BaseSingleton(Provider):
     def set_provides(self, provides):
         """Set provider provides."""
         provides = _resolve_string_import(provides)
-        if (provides
-                and self.__class__.provided_type and
-                not issubclass(provides, self.__class__.provided_type)):
-            raise Error(
-                "{0} can provide only {1} instances".format(
-                    _class_qualname(self),
-                    self.__class__.provided_type,
-                ),
-            )
+
+        check_provided_type(self, provides)
+
         self._instantiator.set_provides(provides)
         return self
 
@@ -3304,7 +3271,7 @@ cdef class AbstractSingleton(BaseSingleton):
         Callable interface implementation.
         """
         if self._last_overriding is None:
-            raise Error("{0} must be overridden before calling".format(self))
+            raise Error(f"{self} must be overridden before calling")
         return super().__call__(*args, **kwargs)
 
     def override(self, provider):
@@ -3318,9 +3285,7 @@ cdef class AbstractSingleton(BaseSingleton):
         :return: Overriding context.
         :rtype: :py:class:`OverridingContext`
         """
-        if not isinstance(provider, BaseSingleton):
-            raise Error("{0} must be overridden only by "
-                        "{1} providers".format(self, BaseSingleton))
+        check_override_type(self, provider, BaseSingleton)
         return super(AbstractSingleton, self).override(provider)
 
     def reset(self):
@@ -3329,7 +3294,7 @@ cdef class AbstractSingleton(BaseSingleton):
         :rtype: None
         """
         if self._last_overriding is None:
-            raise Error("{0} must be overridden before calling".format(self))
+            raise Error(f"{self} must be overridden before calling")
         return self._last_overriding.reset()
 
 
@@ -3341,9 +3306,7 @@ cdef class SingletonDelegate(Delegate):
     """
 
     def __init__(self, singleton):
-        if isinstance(singleton, BaseSingleton) is False:
-            raise Error("{0} can wrap only {1} providers".format(
-                self.__class__, BaseSingleton))
+        check_wrapped_type(self, singleton, BaseSingleton)
         super(SingletonDelegate, self).__init__(singleton)
 
 
@@ -3588,7 +3551,7 @@ cdef class ResourceState:
 
     def __repr__(self):
         return (
-            f"{self.__class__.__name__}("
+            f"{type_name(self)}("
             f"resource={self.resource!r}, "
             f"shutdowner={self.shutdowner!r}, "
             f"shutdowner_is_async={self.shutdowner_is_async}, "
@@ -3914,12 +3877,10 @@ cdef class Container(Provider):
         self._copy_overridings(copied, memo)
         return copied
 
-    def __getattr__(self, name):
+    def __getattr__(self, str name):
         """Return dependency provider."""
-        if name.startswith("__") and name.endswith("__"):
-            raise AttributeError(
-                "'{cls}' object has no attribute "
-                "'{attribute_name}'".format(cls=self.__class__.__name__, attribute_name=name))
+        check_non_dunder_attr(self, name)
+
         return getattr(self._container, name)
 
     @property
@@ -3937,7 +3898,7 @@ cdef class Container(Provider):
     def override(self, provider):
         """Override provider with another provider."""
         if not hasattr(provider, "providers"):
-            raise Error("Container provider {0} can be overridden only by providers container".format(self))
+            raise Error(f"Container provider {self} can be overridden only by providers container")
 
         self._container.override_providers(**provider.providers)
         return super().override(provider)
@@ -4073,14 +4034,12 @@ cdef class Selector(Provider):
 
         return copied
 
-    def __getattr__(self, name):
+    def __getattr__(self, str name):
         """Return provider."""
-        if name.startswith("__") and name.endswith("__"):
-            raise AttributeError(
-                "'{cls}' object has no attribute "
-                "'{attribute_name}'".format(cls=self.__class__.__name__, attribute_name=name))
+        check_non_dunder_attr(self, name)
+
         if name not in self._providers:
-            raise AttributeError("Selector has no \"{0}\" provider".format(name))
+            raise AttributeError(f"Selector has no \"{name}\" provider")
 
         return self._providers[name]
 
@@ -4089,16 +4048,12 @@ cdef class Selector(Provider):
 
         :rtype: str
         """
-
-        return "<{provider}({selector}, {providers}) at {address}>".format(
-            provider=".".join(( self.__class__.__module__, self.__class__.__name__)),
-            selector=self._selector,
-            providers=", ".join((
-                "{0}={1}".format(name, provider)
-                for name, provider in self._providers.items()
-            )),
-            address=hex(id(self)),
-        )
+        cdef str _provider = type_fullname(self)
+        cdef str providers = ", ".join([
+            f"{name}={provider}"
+            for name, provider in self._providers.items()
+        ])
+        return f"<{_provider}({self._selector}, {providers}) at {hex(id(self))}>"
 
     @property
     def selector(self):
@@ -4139,7 +4094,7 @@ cdef class Selector(Provider):
             raise Error("Selector value is undefined")
 
         if selector_value not in self._providers:
-            raise Error("Selector has no \"{0}\" provider".format(selector_value))
+            raise Error(f"Selector has no \"{selector_value}\" provider")
 
         return self._providers[selector_value](*args, **kwargs)
 
@@ -4181,7 +4136,7 @@ cdef class ProvidedInstance(Provider):
         super().__init__()
 
     def __repr__(self):
-        return f"{self.__class__.__name__}(\"{self._provides}\")"
+        return f"{type_name(self)}(\"{self._provides}\")"
 
     def __deepcopy__(self, memo):
         copied = memo.get(id(self))
@@ -4237,7 +4192,7 @@ cdef class AttributeGetter(Provider):
         super().__init__()
 
     def __repr__(self):
-        return f"{self.__class__.__name__}(\"{self.name}\")"
+        return f"{type_name(self)}(\"{self.name}\")"
 
     def __deepcopy__(self, memo):
         copied = memo.get(id(self))
@@ -4319,7 +4274,7 @@ cdef class ItemGetter(Provider):
         super().__init__()
 
     def __repr__(self):
-        return f"{self.__class__.__name__}(\"{self.name}\")"
+        return f"{type_name(self)}(\"{self.name}\")"
 
     def __deepcopy__(self, memo):
         copied = memo.get(id(self))
@@ -4405,7 +4360,7 @@ cdef class MethodCaller(Provider):
         super().__init__()
 
     def __repr__(self):
-        return f"{self.__class__.__name__}({self.provides})"
+        return f"{type_name(self)}({self.provides})"
 
     def __deepcopy__(self, memo):
         copied = memo.get(id(self))
@@ -4689,7 +4644,7 @@ cpdef object ensure_is_provider(object instance):
     :rtype: :py:class:`dependency_injector.providers.Provider`
     """
     if not is_provider(instance):
-        raise Error("Expected provider instance, got {0}".format(str(instance)))
+        raise Error(f"Expected provider instance, got {instance}")
     return instance
 
 
@@ -4717,11 +4672,11 @@ cpdef str represent_provider(object provider, object provides):
     :return: String representation of provider
     :rtype: str
     """
-    return "<{provider}({provides}) at {address}>".format(
-        provider=".".join((provider.__class__.__module__,
-                           provider.__class__.__name__)),
-        provides=repr(provides) if provides is not None else "",
-        address=hex(id(provider)))
+    cdef str _provider = type_fullname(provider)
+    cdef str address = hex(id(provider))
+    if provides is None:
+        return f"<{_provider}() at {address}>"
+    return f"<{_provider}({provides!r}) at {address}>"
 
 
 cpdef bint is_container_instance(object instance):
@@ -4914,11 +4869,43 @@ cpdef object _copy_if_provider(object instance, dict memo):
     return deepcopy(instance, memo)
 
 
-cpdef str _class_qualname(object instance):
-    name = getattr(instance.__class__, "__qualname__", None)
-    if not name:
-        name = ".".join((instance.__class__.__module__, instance.__class__.__name__))
-    return name
+cdef bint check_provided_type(object self, object provides) except -1:
+    if provides is None:
+        return 0
+
+    cdef type provided_type = self.__class__.provided_type
+
+    if provided_type is None:
+        return 0
+
+    if not isinstance(provided_type, type):
+        raise Error(f"{type_qualname(self)}.provided_type is not a class")
+
+    if issubclass(provides, provided_type):
+        return 0
+
+    raise Error(
+        f"{type_qualname(self)} can provide only "
+        f"{type_name(provided_type)} instances"
+    )
+
+
+cdef bint check_override_type(object self, object obj, type base) except -1:
+    if isinstance(obj, base):
+        return 0
+    raise Error(f"{self} must be overridden only by {type_name(base)} providers")
+
+
+cdef bint check_wrapped_type(object self, object obj, type base) except -1:
+    if isinstance(obj, base):
+        return 0
+    raise Error(f"{type_name(self)} can wrap only {type_name(base)} providers")
+
+
+cdef bint check_non_dunder_attr(object self, str name) except -1:
+    if name.startswith("__") and name.endswith("__"):
+        raise AttributeError(f"'{type_name(self)}' object has no attribute '{name}'")
+    return 0
 
 
 cdef class PositionalInjectionsTracker:

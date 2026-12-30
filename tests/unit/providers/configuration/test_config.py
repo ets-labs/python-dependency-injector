@@ -345,12 +345,12 @@ def test_deepcopy_overridden(config):
 def test_repr(config):
     assert repr(config) == (
         "<dependency_injector.providers."
-        "Configuration({0}) at {1}>".format(repr("config"), hex(id(config)))
+        f"Configuration({'config'!r}) at {hex(id(config))}>"
     )
 
 
 def test_repr_child(config):
     assert repr(config.a.b.c) == (
         "<dependency_injector.providers."
-        "ConfigurationOption({0}) at {1}>".format(repr("config.a.b.c"), hex(id(config.a.b.c)))
+        f"ConfigurationOption({'config.a.b.c'!r}) at {hex(id(config.a.b.c))}>"
     )

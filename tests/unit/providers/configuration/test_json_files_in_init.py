@@ -13,7 +13,7 @@ def config(config_type, json_config_file_1, json_config_file_2):
     elif config_type == "default":
         return providers.Configuration(json_files=[json_config_file_1, json_config_file_2])
     else:
-        raise ValueError("Undefined config type \"{0}\"".format(config_type))
+        raise ValueError(f'Undefined config type "{config_type}"')
 
 
 def test_load(config):

@@ -7,6 +7,32 @@ that were made in every particular version.
 From version 0.7.6 *Dependency Injector* framework strictly
 follows `Semantic versioning`_
 
+5.0.0
+-----
+
+- **Breaking change:** Drop support for Python<3.11 and Pydantic<2.
+- **Breaking change:** Remove the legacy ``dependency_injector.resources`` module, including the ``Resource``
+  and ``AsyncResource`` base classes. Use ``providers.Resource`` with function, generator, or context manager
+  initializers instead.
+- **Breaking change:** Remove the deprecated Flask and aiohttp extensions.
+- Propagate cancellation through pending async injections and provider calls. Asynchronous singleton initialization
+  can be retried after cancellation, and results from cancelled or reset initializations are not cached.
+- Fix ``@inject`` classmethods in inherited hierarchies to receive the correct subclass ``cls``. Thanks to
+  `@deepakganesh78 <https://github.com/deepakganesh78>`_ for `#978 <https://github.com/ets-labs/python-dependency-injector/pull/978>`_.
+- Improve wiring to skip standard-library modules, already-patched classes, and magic methods, and to preserve class
+  descriptors.
+- Fix ``@containers.copy`` for ``Self`` dependencies and replaced ``Configuration`` providers. Thanks to
+  `@Aschenbath <https://github.com/Aschenbath>`_ for `#990 <https://github.com/ets-labs/python-dependency-injector/pull/990>`_
+  and `@Arav-Bhandari <https://github.com/Arav-Bhandari>`_ for `#993 <https://github.com/ets-labs/python-dependency-injector/pull/993>`_.
+- Fix required configuration option cache invalidation. Thanks to
+  `@Kryptonzy <https://github.com/Kryptonzy>`_ for `#980 <https://github.com/ets-labs/python-dependency-injector/pull/980>`_.
+- Correct container typing so dynamic provider attribute access is only typed for ``DynamicContainer``. Thanks to
+  `@uttam12331 <https://github.com/uttam12331>`_ for `#973 <https://github.com/ets-labs/python-dependency-injector/pull/973>`_.
+- Fix async keyword overrides in ``add_kwargs()`` so a new value replaces an existing injection with the same name.
+  Thanks to `@laulauraluo <https://github.com/laulauraluo>`_ for `#987 <https://github.com/ets-labs/python-dependency-injector/pull/987>`_.
+- Add Windows ARM64 build. Thanks to `@ndabas <https://github.com/ndabas>`_ for
+  `#983 <https://github.com/ets-labs/python-dependency-injector/pull/983>`_.
+
 4.49.1
 ------
 

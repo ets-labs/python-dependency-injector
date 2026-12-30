@@ -208,7 +208,7 @@ def test_repr():
     provider = providers.Coroutine(example)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "Coroutine({0}) at {1}>".format(repr(example), hex(id(provider)))
+        f"Coroutine({example!r}) at {hex(id(provider))}>"
     )
 
 

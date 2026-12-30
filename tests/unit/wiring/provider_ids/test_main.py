@@ -71,7 +71,13 @@ def test_module_attributes_wiring():
 
 def test_module_attribute_wiring_with_invalid_marker(container: Container):
     from samples.wiring import module_invalid_attr_injection
-    with raises(Exception, match=re.escape("Unknown type of marker {0}".format(module_invalid_attr_injection.service))):
+
+    with raises(
+        Exception,
+        match=re.escape(
+            f"Unknown type of marker {module_invalid_attr_injection.service}"
+        ),
+    ):
         container.wire(modules=[module_invalid_attr_injection])
 
 

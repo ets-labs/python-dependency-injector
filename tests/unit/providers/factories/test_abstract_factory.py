@@ -44,5 +44,5 @@ def test_repr():
     provider = providers.AbstractFactory(Example)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "AbstractFactory({0}) at {1}>".format(repr(Example), hex(id(provider)))
+        f"AbstractFactory({Example!r}) at {hex(id(provider))}>"
     )

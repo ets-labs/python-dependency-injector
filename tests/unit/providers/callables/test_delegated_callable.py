@@ -22,5 +22,5 @@ def test_repr():
     provider = providers.DelegatedCallable(example)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "DelegatedCallable({0}) at {1}>".format(repr(example), hex(id(provider)))
+        f"DelegatedCallable({example!r}) at {hex(id(provider))}>"
     )

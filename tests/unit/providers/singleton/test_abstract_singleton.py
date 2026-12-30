@@ -59,5 +59,5 @@ def test_repr():
     provider = providers.AbstractSingleton(Example)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "AbstractSingleton({0}) at {1}>".format(repr(Example), hex(id(provider)))
+        f"AbstractSingleton({Example!r}) at {hex(id(provider))}>"
     )

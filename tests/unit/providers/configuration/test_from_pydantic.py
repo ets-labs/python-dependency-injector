@@ -138,7 +138,7 @@ def test_not_instance_of_settings(config):
         errors.Error,
         match=(
             r"Unable to recognize settings instance, expected \"pydantic_settings\.BaseSettings\", "
-            r"got {0} instead".format({})
+            r"got {} instead"
         ),
     ):
         config.from_pydantic({})
@@ -149,7 +149,7 @@ def test_option_not_instance_of_settings(config):
         errors.Error,
         match=(
             r"Unable to recognize settings instance, expected \"pydantic_settings\.BaseSettings\", "
-            "got {0} instead".format({})
+            "got {} instead"
         ),
     ):
         config.option.from_pydantic({})

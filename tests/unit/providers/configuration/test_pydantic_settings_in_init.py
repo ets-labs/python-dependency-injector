@@ -44,7 +44,7 @@ def config(config_type, pydantic_settings_1, pydantic_settings_2):
     elif config_type == "default":
         return providers.Configuration(pydantic_settings=[pydantic_settings_1, pydantic_settings_2])
     else:
-        raise ValueError("Undefined config type \"{0}\"".format(config_type))
+        raise ValueError(f'Undefined config type "{config_type}"')
 
 
 @fixture

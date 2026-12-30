@@ -42,7 +42,7 @@ def selector(selector_type, switch, one, two):
             stderr=providers.Object(sys.stderr),
         )
     else:
-        raise ValueError("Unknown selector type \"{0}\"".format(selector_type))
+        raise ValueError(f'Unknown selector type "{selector_type}"')
 
 
 def test_is_provider(selector):
@@ -203,7 +203,7 @@ def test_deepcopy_with_sys_streams(selector, switch):
 
 
 def test_repr(selector, switch):
-    assert "<dependency_injector.providers.Selector({0}".format(repr(switch)) in repr(selector)
-    assert "one={0}".format(repr(selector.one)) in repr(selector)
-    assert "two={0}".format(repr(selector.two)) in repr(selector)
-    assert "at {0}".format(hex(id(selector))) in repr(selector)
+    assert f"<dependency_injector.providers.Selector({switch!r}" in repr(selector)
+    assert f"one={selector.one!r}" in repr(selector)
+    assert f"two={selector.two!r}" in repr(selector)
+    assert f"at {hex(id(selector))}" in repr(selector)

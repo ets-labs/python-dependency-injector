@@ -11,7 +11,7 @@ def config(config_type, yaml_config_file_1, yaml_config_file_2):
     elif config_type == "default":
         return providers.Configuration(yaml_files=[yaml_config_file_1, yaml_config_file_2])
     else:
-        raise ValueError("Undefined config type \"{0}\"".format(config_type))
+        raise ValueError(f'Undefined config type "{config_type}"')
 
 
 def test_load(config):

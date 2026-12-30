@@ -152,6 +152,5 @@ def test_deepcopy_overridden(provider):
 
 def test_repr(provider):
     assert repr(provider) == (
-        "<dependency_injector.providers."
-        "Provider() at {0}>".format(hex(id(provider)))
+        "<dependency_injector.providers." f"Provider() at {hex(id(provider))}>"
     )

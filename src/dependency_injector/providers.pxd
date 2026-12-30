@@ -12,12 +12,31 @@ from functools import partial
 
 cimport cython
 
+
 cdef int ASYNC_MODE_UNDEFINED
 cdef int ASYNC_MODE_ENABLED
 cdef int ASYNC_MODE_DISABLED
 
 cdef set __iscoroutine_typecache
 cdef tuple __COROUTINE_TYPES
+
+cdef extern from *:
+    """
+    static inline PyObject *type_name(PyObject *obj) {
+        return PyType_GetName(Py_TYPE(obj));
+    }
+    static inline PyObject *type_qualname(PyObject *obj) {
+        return PyType_GetQualName(Py_TYPE(obj));
+    }
+    """
+    str type_name(object obj)
+    str type_qualname(object obj)
+
+
+cdef inline str type_fullname(object obj):
+    # TODO: use PyType_GetFullyQualifiedName when python<3.13 EOLs
+    cls = obj.__class__
+    return f"{cls.__module__}.{cls.__name__}"
 
 
 cdef class PositionalInjectionsTracker:

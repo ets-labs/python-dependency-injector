@@ -341,7 +341,7 @@ def test_with_container_default_provider_with_overriding():
 def test_repr(provider):
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "Dependency({0}) at {1}>".format(repr(list), hex(id(provider)))
+        f"Dependency({list!r}) at {hex(id(provider))}>"
     )
 
 
@@ -353,10 +353,7 @@ def test_repr_in_container():
 
     assert repr(container.dependency) == (
         "<dependency_injector.providers."
-        "Dependency({0}) at {1}, container name: \"Container.dependency\">".format(
-            repr(int),
-            hex(id(container.dependency)),
-        )
+        f'Dependency({int!r}) at {hex(id(container.dependency))}, container name: "Container.dependency">'
     )
 
 

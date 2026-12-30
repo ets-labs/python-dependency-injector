@@ -63,6 +63,5 @@ def test_repr():
     container = containers.DeclarativeContainer()
     provider = providers.Self(container)
     assert repr(provider) == (
-        "<dependency_injector.providers."
-        "Self({0}) at {1}>".format(repr(container), hex(id(provider)))
+        f"<dependency_injector.providers.Self({container!r}) at {hex(id(provider))}>"
     )

@@ -11,7 +11,7 @@ def config(config_type, ini_config_file_1, ini_config_file_2):
     elif config_type == "default":
         return providers.Configuration(ini_files=[ini_config_file_1, ini_config_file_2])
     else:
-        raise ValueError("Undefined config type \"{0}\"".format(config_type))
+        raise ValueError(f'Undefined config type "{config_type}"')
 
 
 def test_load(config):

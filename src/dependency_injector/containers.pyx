@@ -13,6 +13,7 @@ except ImportError:
     yaml = None
 
 from . import errors, providers
+from .errors import Error
 
 from .providers cimport __is_future_or_coroutine
 
@@ -223,8 +224,9 @@ class DynamicContainer(Container):
         :rtype: None
         """
         if overriding is self:
-            raise errors.Error("Container {0} could not be overridden "
-                               "with itself".format(self))
+            raise Error(
+                f"Container {self} could not be overridden with itself"
+            )
 
         self.overridden += (overriding,)
 
@@ -256,7 +258,7 @@ class DynamicContainer(Container):
         :rtype: None
         """
         if not self.overridden:
-            raise errors.Error("Container {0} is not overridden".format(self))
+            raise Error(f"Container {self} is not overridden")
 
         self.overridden = self.overridden[:-1]
 
@@ -436,7 +438,7 @@ class DynamicContainer(Container):
             f"\"{dependency.parent_name if dependency.parent_name else dependency}\""
             for dependency in undefined
         ]
-        raise errors.Error(
+        raise Error(
             f"Container \"{container_name}\" has undefined dependencies: "
             f"{', '.join(undefined_names)}",
         )
@@ -454,7 +456,7 @@ class DynamicContainer(Container):
         uses ``SafeLoader``.
         """
         if yaml is None:
-            raise errors.Error(
+            raise Error(
                 "Unable to load yaml schema - PyYAML is not installed. "
                 "Install PyYAML or install Dependency Injector with yaml extras: "
                 "\"pip install dependency-injector[yaml]\""
@@ -480,7 +482,7 @@ class DynamicContainer(Container):
             if container_provider is provider:
                 return provider_name
         else:
-            raise errors.Error(f"Can not resolve name for provider \"{provider}\"")
+            raise Error(f"Can not resolve name for provider \"{provider}\"")
 
     @property
     def parent_name(self):
@@ -536,7 +538,7 @@ class DeclarativeContainerMetaClass(type):
         if wiring_config is not None and not isinstance(wiring_config, WiringConfiguration):
             raise errors.Error(
                 "Wiring configuration should be an instance of WiringConfiguration, "
-                "instead got {0}".format(wiring_config)
+                f"instead got {wiring_config}"
             )
 
         attributes["containers"] = containers
@@ -775,8 +777,10 @@ class DeclarativeContainer(Container, metaclass=DeclarativeContainerMetaClass):
         :rtype: None
         """
         if issubclass(cls, overriding):
-            raise errors.Error("Container {0} could not be overridden "
-                               "with itself or its subclasses".format(cls))
+            raise errors.Error(
+                f"Container {cls} could not be overridden "
+                "with itself or its subclasses"
+            )
 
         cls.overridden += (overriding,)
 
@@ -793,7 +797,7 @@ class DeclarativeContainer(Container, metaclass=DeclarativeContainerMetaClass):
         :rtype: None
         """
         if not cls.overridden:
-            raise errors.Error("Container {0} is not overridden".format(cls))
+            raise errors.Error(f"Container {cls} is not overridden")
 
         cls.overridden = cls.overridden[:-1]
 
@@ -915,8 +919,9 @@ cpdef bint is_container(object instance):
 
 cpdef object _check_provider_type(object container, object provider):
     if not isinstance(provider, container.provider_type):
-        raise errors.Error("{0} can contain only {1} "
-                           "instances".format(container, container.provider_type))
+        raise errors.Error(
+            f"{container} can contain only {container.provider_type} instances"
+        )
 
 
 cpdef bint _any_relative_string_imports_in(object modules):

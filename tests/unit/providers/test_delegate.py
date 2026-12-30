@@ -45,5 +45,5 @@ def test_call(delegate, provider):
 def test_repr(delegate, provider):
     assert repr(delegate) == (
         "<dependency_injector.providers."
-        "Delegate({0}) at {1}>".format(repr(provider), hex(id(delegate)))
+        f"Delegate({provider!r}) at {hex(id(delegate))}>"
     )

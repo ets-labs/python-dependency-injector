@@ -487,8 +487,5 @@ def test_repr():
     provider = providers.ContextLocalResource(init_fn)
 
     assert repr(provider) == (
-        "<dependency_injector.providers.ContextLocalResource({0}) at {1}>".format(
-            repr(init_fn),
-            hex(id(provider)),
-        )
+        f"<dependency_injector.providers.ContextLocalResource({init_fn!r}) at {hex(id(provider))}>"
     )

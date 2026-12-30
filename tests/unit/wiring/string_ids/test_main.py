@@ -85,7 +85,7 @@ def test_module_attribute_wiring_with_invalid_marker(container: Container):
     with raises(
         Exception,
         match=re.escape(
-            "Unknown type of marker {0}".format(module_invalid_attr_injection.service)
+            f"Unknown type of marker {module_invalid_attr_injection.service}"
         ),
     ):
         container.wire(modules=[module_invalid_attr_injection])

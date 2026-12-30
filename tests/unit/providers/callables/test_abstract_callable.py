@@ -52,5 +52,5 @@ def test_repr():
     provider = providers.AbstractCallable(example)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "AbstractCallable({0}) at {1}>".format(repr(example), hex(id(provider)))
+        f"AbstractCallable({example!r}) at {hex(id(provider))}>"
     )

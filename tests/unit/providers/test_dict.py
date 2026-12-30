@@ -241,5 +241,5 @@ def test_repr():
     provider = providers.Dict(a1=1, a2=2)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "Dict({0}) at {1}>".format(repr(provider.kwargs), hex(id(provider)))
+        f"Dict({provider.kwargs!r}) at {hex(id(provider))}>"
     )

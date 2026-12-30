@@ -36,7 +36,7 @@ def factory_aggregate(factory_type, factory_a, factory_b):
             example_b=factory_b,
         )
     else:
-        raise ValueError("Unknown factory type \"{0}\"".format(factory_type))
+        raise ValueError(f'Unknown factory type "{factory_type}"')
 
 
 def test_is_provider(factory_aggregate):
@@ -268,8 +268,5 @@ def test_deepcopy_with_non_string_keys(factory_aggregate):
 def test_repr(factory_aggregate):
     assert repr(factory_aggregate) == (
         "<dependency_injector.providers."
-        "FactoryAggregate({0}) at {1}>".format(
-            repr(factory_aggregate.factories),
-            hex(id(factory_aggregate)),
-        )
+        f"FactoryAggregate({factory_aggregate.factories!r}) at {hex(id(factory_aggregate))}>"
     )

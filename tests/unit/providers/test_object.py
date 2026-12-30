@@ -89,5 +89,5 @@ def test_repr():
     provider = providers.Object(some_object)
     assert repr(provider) == (
         "<dependency_injector.providers."
-        "Object({0}) at {1}>".format(repr(some_object), hex(id(provider)))
+        f"Object({some_object!r}) at {hex(id(provider))}>"
     )
