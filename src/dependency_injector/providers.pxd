@@ -9,6 +9,9 @@ from asyncio import (
     get_running_loop,
 )
 from functools import partial
+from cpython.dict cimport PyDict_SetItem
+from cpython.list cimport PyList_Append
+from cpython.tuple cimport PyTuple_Size
 
 cimport cython
 
@@ -39,24 +42,24 @@ cdef inline str type_fullname(object obj):
     return f"{cls.__module__}.{cls.__name__}"
 
 
+@cython.final
+@cython.internal
 cdef class PositionalInjectionsTracker:
-    cdef list injections
-    cdef tuple as_tuple(self)
+    cdef tuple[PositionalInjection, ...] injections
     cdef tuple get(self)
     cdef bint add(self, tuple args) except -1
     cdef bint set(self, tuple args) except -1
-    cdef bint clear(self) except -1
-    cdef bint _update(self, tuple args, list injections) except -1
+    cdef bint clear(self) noexcept
 
 
+@cython.final
+@cython.internal
 cdef class NamedInjectionsTracker:
-    cdef dict injections
-    cdef tuple as_tuple(self)
+    cdef tuple[NamedInjection, ...] injections
     cdef dict get(self)
     cdef bint add(self, dict kwargs) except -1
     cdef bint set(self, dict kwargs) except -1
-    cdef bint clear(self) except -1
-    cdef bint _update(self, dict kwargs, dict injections) except -1
+    cdef bint clear(self) noexcept
 
 
 # Base providers
@@ -341,6 +344,7 @@ cdef class MethodCaller(Provider):
 
 
 # Injections
+@cython.internal
 cdef class Injection:
     cdef object _value
     cdef int _is_provider
@@ -348,10 +352,14 @@ cdef class Injection:
     cdef int _call
 
 
+@cython.final
+@cython.internal
 cdef class PositionalInjection(Injection):
     pass
 
 
+@cython.final
+@cython.internal
 cdef class NamedInjection(Injection):
     cdef object _name
 
@@ -441,27 +449,37 @@ cdef inline object __provide_positional_args(
         tuple inj_args,
         int async_mode,
 ):
-    cdef Py_ssize_t index
-    cdef Py_ssize_t inj_args_len = len(inj_args)
-    cdef list positional_args = []
-    cdef list future_args = []
+    cdef Py_ssize_t inj_args_len = PyTuple_Size(inj_args)
+    cdef Py_ssize_t future_args_len = 0
+    cdef list positional_args
+    cdef list future_args
     cdef PositionalInjection injection
     cdef object value
 
     if inj_args_len == 0:
         return args
 
+    positional_args = []
+
     for index in range(inj_args_len):
         injection = <PositionalInjection>inj_args[index]
         value = __get_value(injection)
-        positional_args.append(value)
+
+        PyList_Append(positional_args, value)
 
         if async_mode != ASYNC_MODE_DISABLED and __is_future_or_coroutine(value):
-            future_args.append((index, value))
+            p = (index, value)
+
+            if future_args_len == 0:
+                future_args = [p]
+            else:
+                PyList_Append(future_args, p)
+
+            future_args_len += 1
 
     positional_args.extend(args)
 
-    if future_args:
+    if future_args_len > 0:
         return __combine_future_injections(positional_args, future_args)
 
     return positional_args
@@ -475,11 +493,12 @@ cdef inline object __provide_keyword_args(
         int async_mode,
 ):
     cdef Py_ssize_t index
-    cdef Py_ssize_t inj_kwargs_len = len(inj_kwargs)
+    cdef Py_ssize_t inj_kwargs_len = PyTuple_Size(inj_kwargs)
+    cdef Py_ssize_t future_kwargs_len = 0
     cdef object name
     cdef object value
-    cdef dict prefixed = {}
-    cdef list future_kwargs = []
+    cdef dict prefixed
+    cdef list future_kwargs
     cdef NamedInjection kw_injection
 
     if len(kwargs) == 0:
@@ -487,12 +506,20 @@ cdef inline object __provide_keyword_args(
             kw_injection = <NamedInjection>inj_kwargs[index]
             name = __get_name(kw_injection)
             value = __get_value(kw_injection)
-            kwargs[name] = value
+
+            PyDict_SetItem(kwargs, name, value)
+
             if async_mode != ASYNC_MODE_DISABLED and __is_future_or_coroutine(value):
-                future_kwargs.append((name, value))
+                p = (name, value)
+
+                if future_kwargs_len == 0:
+                    future_kwargs = [p]
+                else:
+                    PyList_Append(future_kwargs, p)
+
+                future_kwargs_len += 1
     else:
         kwargs, prefixed = __separate_prefixed_kwargs(kwargs)
-
 
         for index in range(inj_kwargs_len):
             kw_injection = <NamedInjection>inj_kwargs[index]
@@ -506,11 +533,19 @@ cdef inline object __provide_keyword_args(
             else:
                 value = __get_value(kw_injection)
 
-            kwargs[name] = value
-            if async_mode != ASYNC_MODE_DISABLED and __is_future_or_coroutine(value):
-                future_kwargs.append((name, value))
+            PyDict_SetItem(kwargs, name, value)
 
-    if future_kwargs:
+            if async_mode != ASYNC_MODE_DISABLED and __is_future_or_coroutine(value):
+                p = (name, value)
+
+                if future_kwargs_len == 0:
+                    future_kwargs = [p]
+                else:
+                    PyList_Append(future_kwargs, p)
+
+                future_kwargs_len += 1
+
+    if future_kwargs_len > 0:
         return __combine_future_injections(kwargs, future_kwargs)
 
     return kwargs
@@ -704,9 +739,9 @@ cdef inline object __callable_call(Callable self, tuple args, dict kwargs, ):
     return __call(
         self._provides,
         args,
-        self._args.as_tuple(),
+        self._args.injections,
         kwargs,
-        self._kwargs.as_tuple(),
+        self._kwargs.injections,
         self._async_mode,
     )
 
@@ -716,14 +751,14 @@ cdef inline object __factory_call(Factory self, tuple args, dict kwargs):
     instance = __call(
         self._instantiator._provides,
         args,
-        self._instantiator._args.as_tuple(),
+        self._instantiator._args.injections,
         kwargs,
-        self._instantiator._kwargs.as_tuple(),
+        self._instantiator._kwargs.injections,
         self._async_mode,
     )
 
-    if self._attributes:
-        attributes = __provide_attributes(self._attributes.as_tuple())
+    if self._attributes.injections:
+        attributes = __provide_attributes(self._attributes.injections)
 
         is_future_instance = __is_future_or_coroutine(instance)
         is_future_attributes = __is_future_or_coroutine(attributes)

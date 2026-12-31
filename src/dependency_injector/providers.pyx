@@ -67,10 +67,8 @@ from .errors import (
 )
 
 cimport cython
-from cpython.dict cimport PyDict_SetItem
-from cpython.list cimport PyList_Append, PyList_GetItem, PyList_Size
 from cpython.object cimport PyObject
-from cpython.tuple cimport PyTuple_New, PyTuple_SetItem
+from cpython.tuple cimport PyTuple_GetItem, PyTuple_New, PyTuple_SetItem, PyTuple_Size
 
 
 cdef extern from "Python.h":
@@ -3404,7 +3402,7 @@ cdef class List(Provider):
     cpdef object _provide(self, tuple args, dict kwargs):
         """Return result of provided callable call."""
         return __provide_positional_args(
-            args, self._args.as_tuple(), self._async_mode,
+            args, self._args.injections, self._async_mode,
         )
 
 
@@ -3524,7 +3522,7 @@ cdef class Dict(Provider):
 
         return __provide_keyword_args(
             kwargs,
-            self._kwargs.as_tuple(),
+            self._kwargs.injections,
             self._async_mode,
         )
 
@@ -3804,9 +3802,9 @@ cdef class BaseResource(Provider):
         obj = __call(
             self._provides,
             args,
-            self._args.as_tuple(),
+            self._args.injections,
             kwargs,
-            self._kwargs.as_tuple(),
+            self._kwargs.injections,
             self._async_mode,
         )
 
@@ -4442,9 +4440,9 @@ cdef class MethodCaller(Provider):
         return __call(
             call,
             args,
-            self._args.as_tuple(),
+            self._args.injections,
             kwargs,
-            self._kwargs.as_tuple(),
+            self._kwargs.injections,
             self._async_mode,
         )
 
@@ -4454,9 +4452,9 @@ cdef class MethodCaller(Provider):
             result = __call(
                 call,
                 args,
-                self._args.as_tuple(),
+                self._args.injections,
                 kwargs,
-                self._kwargs.as_tuple(),
+                self._kwargs.injections,
                 self._async_mode,
             )
         except Exception as exception:
@@ -4924,19 +4922,15 @@ cdef class PositionalInjectionsTracker:
     def __bool__(self):
         return bool(self.injections)
 
-    cdef tuple as_tuple(self):
-        return tuple(self.injections)
-
     cdef tuple get(self):
-        cdef list injections = self.injections
-        cdef Py_ssize_t n = PyList_Size(injections)
+        cdef tuple injections = self.injections
+        cdef Py_ssize_t i, n = PyTuple_Size(injections)
         cdef tuple out = PyTuple_New(n)
         cdef PositionalInjection injection
         cdef object value
-        cdef Py_ssize_t i
 
         for i in range(n):
-            injection = <PositionalInjection> PyList_GetItem(injections, i)
+            injection = <PositionalInjection> PyTuple_GetItem(injections, i)
             value = injection._value
 
             Py_IncRef(<PyObject *> value)
@@ -4947,23 +4941,21 @@ cdef class PositionalInjectionsTracker:
     cdef bint add(self, tuple args) except -1:
         if not args:
             return False
-        return self._update(args, self.injections.copy())
+
+        self.injections += tuple(map(PositionalInjection, args))
+
+        return True
 
     cdef bint set(self, tuple args) except -1:
-        return self._update(args, [])
-
-    cdef bint _update(self, tuple args, list injections) except -1:
-        for arg in args:
-            # avoid none check generation
-            PyList_Append(injections, PositionalInjection(arg))
-
-        self.injections = injections
+        if args:
+            self.injections = tuple(map(PositionalInjection, args))
+        else:
+            self.injections = ()
 
         return True
 
-    cdef bint clear(self) except -1:
-        self.injections = []
-        return True
+    cdef bint clear(self) noexcept:
+        self.injections = ()
 
 
 cdef class NamedInjectionsTracker:
@@ -4982,36 +4974,45 @@ cdef class NamedInjectionsTracker:
     def __bool__(self):
         return bool(self.injections)
 
-    cdef tuple as_tuple(self):
-        return tuple(self.injections.values())
-
     cdef dict get(self):
-        out = {}
-
-        for name, obj in self.injections.items():
-            # avoid none and type check generation
-            injection = <NamedInjection> obj
-            out[name] = injection._value
-
-        return out
+        return {
+            injection._name: injection._value
+            for injection in self.injections
+        }
 
     cdef bint add(self, dict kwargs) except -1:
         if not kwargs:
             return False
-        return self._update(kwargs, self.injections.copy())
+
+        cdef list out = []
+        cdef object missing = object()
+
+        for injection in self.injections:
+            name = injection._name
+            value = kwargs.pop(name, missing)
+
+            if value is not missing:
+                injection = NamedInjection(name, value)
+
+            out.append(injection)
+
+        for name, value in kwargs.items():
+            out.append(NamedInjection(name, value))
+
+        self.injections = tuple(out)
+
+        return True
 
     cdef bint set(self, dict kwargs) except -1:
-        return self._update(kwargs, {})
-
-    cdef bint clear(self) except -1:
-        self.injections = {}
-        return True
-
-    cdef bint _update(self, dict kwargs, dict injections) except -1:
-        for name, value in kwargs.items():
-            # avoid none check generation
-            PyDict_SetItem(injections, name, NamedInjection(name, value))
-
-        self.injections = injections
+        if kwargs:
+            self.injections = tuple([
+                NamedInjection(name, value)
+                for name, value in kwargs.items()
+            ])
+        else:
+            self.injections = ()
 
         return True
+
+    cdef bint clear(self) noexcept:
+        self.injections = ()
